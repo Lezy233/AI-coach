@@ -34,7 +34,7 @@
 - 页面组件：`src/web/App.tsx`
 - 本地数据库：`src/web/storage/db.ts`
 - 提交记录 Hook：`src/web/hooks/useSubmissions.tsx`
-- AI 配置面板：`src/web/SettingsPanel.tsx`（DeepSeek / 智谱 GLM 两家，配置以 JSON 存入 localStorage）
+- AI 配置面板：`src/web/SettingsPanel.tsx`（DeepSeek / 智谱 GLM 两家，配置以 AES-GCM 密文存储）
 - 厂商与模型清单：`src/web/ai-providers.ts`
 - 构建配置：`vite.config.ts`
 - 构建产物：`dist/`
@@ -129,6 +129,13 @@ Web 站点中的 Dexie 数据库属于当前网站源；它与洛谷页面中的
 - AI 分析只支持 DeepSeek 与智谱 GLM 两家 OpenAI 兼容接口。
 - GitHub Pages 部署流程尚未实现。
 - 洛谷接口没有稳定的公开 SLA，接口字段或访问策略变化可能需要同步更新解析层。
+
+## AI 配置存储
+
+- 配置（含 API Key）使用 Web Crypto 的 AES-GCM 加密后写入浏览器存储，键名 `ai-coach:ai-config`。
+- **匿名模式默认开启**：密文写入 `sessionStorage`，关闭浏览器（会话结束）即自动清除；关闭匿名模式后改写 `localStorage`，刷新与重开浏览器都会保留。
+- 面板提供「清除配置」按钮，同时清理 sessionStorage、localStorage 以及早期版本遗留的明文 `apiKey` / `model` 键。
+- 加密口令内置在前端代码中，目的只是避免明文可读，**不是真正的机密保护**；需要更强保障时应把调用移到服务端。
 
 ## 浏览器直连 AI 厂商的限制
 
