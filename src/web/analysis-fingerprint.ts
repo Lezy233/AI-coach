@@ -1,3 +1,4 @@
+import { PROMPT_VERSION } from '../analysis/prompt'
 import type { Submission } from '../domain/submission'
 import type { AIConfig } from './ai-providers'
 import { resolveBaseUrl } from './ai-providers'
@@ -25,7 +26,8 @@ function canonicalSubmission(submission: Submission): Record<string, unknown> {
 }
 
 /**
- * 指纹只覆盖「会进入 prompt 的输入」：提交记录快照 + 当前模型配置。
+ * 指纹覆盖「会决定模型输出的一切输入」：
+ * prompt 版本 + 提交记录快照 + 当前模型配置。
  * 与时间戳无关，因此提交顺序变化不会影响结果。
  */
 export function buildFingerprintPayload({
@@ -42,6 +44,8 @@ export function buildFingerprintPayload({
 
 	return JSON.stringify({
 		version: 1,
+		// 修改 prompt 后必须让 PROMPT_VERSION +1，旧结果才会失效
+		promptVersion: PROMPT_VERSION,
 		model: {
 			providerId: config.providerId,
 			model: config.model,

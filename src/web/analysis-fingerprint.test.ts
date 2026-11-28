@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest'
 import type { Submission } from '../domain/submission'
 import type { AIConfig } from './ai-providers'
+import { PROMPT_VERSION } from '../analysis/prompt'
 import { buildFingerprintPayload, computeAnalysisFingerprint } from './analysis-fingerprint'
 
 const config: AIConfig = {
@@ -120,6 +121,16 @@ describe('computeAnalysisFingerprint', () => {
 })
 
 describe('buildFingerprintPayload', () => {
+	it('带上当前 prompt 版本', () => {
+		const payload = buildFingerprintPayload({
+			submissions: [makeSubmission()],
+			config,
+		})
+		const parsed = JSON.parse(payload) as { promptVersion: number }
+
+		expect(parsed.promptVersion).toBe(PROMPT_VERSION)
+	})
+
 	it('按平台与提交 ID 排序输出', () => {
 		const payload = buildFingerprintPayload({
 			submissions: [

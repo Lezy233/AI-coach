@@ -3,6 +3,15 @@ import type { SubmissionStats } from '../domain/stats';
 import type { Submission } from '../domain/submission';
 import type { ChatMessage } from './client';
 
+/**
+ * Prompt 版本号。
+ *
+ * 任何会影响模型输出的改动——修改 SYSTEM_PROMPT、
+ * 调整 buildUserContent 的字段或结构——都必须手动 +1。
+ * 该版本号会进入分析指纹，用来让旧的分析结果失效并触发重新生成。
+ */
+export const PROMPT_VERSION = 1;
+
 export type BuildAnalysisMessagesInput = {
 	submissions: readonly Submission[];
 	stats: SubmissionStats;
