@@ -1,13 +1,5 @@
-import type { AnalysisResult } from '../domain/analysis';
 import type { Platform } from '../domain/platform';
 import type { Problem } from '../domain/problem';
-
-export type AnalysisLogEntry = {
-	id?: number;
-	createdAt: Date;
-	result: AnalysisResult;
-	inputSummary: string;
-};
 
 export type AnalysisLogSummary = {
 	submissionCount: number;
