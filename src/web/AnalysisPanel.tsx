@@ -125,7 +125,7 @@ function ResultView({ result }: { result: AnalysisResult }) {
  * 面板本身始终从 analysisLog 读最近一条记录渲染。
  */
 export function AnalysisPanel() {
-  const { settings } = useSettings()
+  const { settings, ready } = useSettings()
   const titleId = useId()
   const [status, setStatus] = useState<AnalysisStatus>('idle')
   const [message, setMessage] = useState('点击“生成分析”开始。')
@@ -137,7 +137,8 @@ export function AnalysisPanel() {
   )
   const logCount = useLiveQuery(() => db.analysisLog.count(), [], 0)
 
-  const hasApiKey = settings.apiKey.trim() !== ''
+  const configured = settings.apiKey.trim() !== ''
+  const hasApiKey = !ready || configured
   const isBusy = status === 'busy'
 
   const handleAnalyze = async () => {
@@ -248,7 +249,7 @@ export function AnalysisPanel() {
           type="button"
           className="analysis-run"
           onClick={handleAnalyze}
-          disabled={!hasApiKey || isBusy}
+          disabled={!ready || !configured || isBusy}
         >
           {isBusy ? '分析中…' : '生成分析'}
         </button>

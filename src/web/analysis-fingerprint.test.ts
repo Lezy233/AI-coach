@@ -8,6 +8,7 @@ const config: AIConfig = {
 	providerId: 'deepseek',
 	apiKey: 'sk-test',
 	model: 'deepseek-chat',
+	anonymous: true,
 }
 
 function makeSubmission(overrides: Partial<Submission> = {}): Submission {

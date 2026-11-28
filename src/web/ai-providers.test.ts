@@ -1,12 +1,17 @@
-import { afterEach, describe, expect, it, vi } from 'vitest'
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest'
 import {
   AI_PROVIDERS,
   DEFAULT_PROVIDER_ID,
+  clearAIConfig,
+  decryptConfig,
+  encryptConfig,
   getModels,
   getProvider,
+  loadAIConfig,
   maskApiKey,
   normalizeAIConfig,
   resolveBaseUrl,
+  saveAIConfig,
   testConnection,
 } from './ai-providers'
 
@@ -19,7 +24,50 @@ function jsonResponse(body: unknown, status = 200): Response {
   } as unknown as Response
 }
 
+class MemoryStorage implements Storage {
+  private readonly map = new Map<string, string>()
+
+  get length(): number {
+    return this.map.size
+  }
+
+  clear(): void {
+    this.map.clear()
+  }
+
+  getItem(key: string): string | null {
+    return this.map.get(key) ?? null
+  }
+
+  key(index: number): string | null {
+    return [...this.map.keys()][index] ?? null
+  }
+
+  removeItem(key: string): void {
+    this.map.delete(key)
+  }
+
+  setItem(key: string, value: string): void {
+    this.map.set(key, value)
+  }
+
+  entries(): IterableIterator<[string, string]> {
+    return this.map.entries()
+  }
+}
+
+let sessionStore: MemoryStorage
+let localStore: MemoryStorage
+
+beforeEach(() => {
+  sessionStore = new MemoryStorage()
+  localStore = new MemoryStorage()
+  vi.stubGlobal('sessionStorage', sessionStore)
+  vi.stubGlobal('localStorage', localStore)
+})
+
 afterEach(() => {
+  vi.unstubAllGlobals()
   vi.restoreAllMocks()
 })
 
@@ -47,11 +95,12 @@ describe('provider catalog', () => {
 })
 
 describe('normalizeAIConfig', () => {
-  it('补全默认服务商与模型', () => {
+  it('补全默认服务商与模型，并默认开启匿名模式', () => {
     expect(normalizeAIConfig({ apiKey: '  sk-test ' })).toStrictEqual({
       providerId: DEFAULT_PROVIDER_ID,
       apiKey: 'sk-test',
       model: 'deepseek-chat',
+      anonymous: true,
     })
   })
 
@@ -79,6 +128,87 @@ describe('maskApiKey', () => {
     expect(maskApiKey('')).toBe('未配置')
     expect(maskApiKey('short')).toBe('*****')
     expect(maskApiKey('sk-1234567890abcd')).toBe('sk-1…abcd')
+  })
+})
+
+describe('加密存储', () => {
+  const config = normalizeAIConfig({
+    apiKey: 'sk-secret-value',
+    anonymous: false,
+  })
+
+  it('加密结果不含明文 Key 且可以解回', async () => {
+    const payload = await encryptConfig(config)
+
+    expect(payload.startsWith('v1.')).toBe(true)
+    expect(payload).not.toContain('sk-secret-value')
+    await expect(decryptConfig(payload)).resolves.toStrictEqual(config)
+  })
+
+  it('密文被篡改时解密返回 null', async () => {
+    const payload = await encryptConfig(config)
+    const tampered = `${payload.slice(0, -4)}AAAA`
+
+    await expect(decryptConfig(tampered)).resolves.toBeNull()
+  })
+
+  it('无法识别的载荷返回 null', async () => {
+    await expect(decryptConfig('not-a-valid-payload')).resolves.toBeNull()
+  })
+})
+
+describe('配置读写', () => {
+  it('匿名模式写入 sessionStorage，关闭会话即消失', async () => {
+    await saveAIConfig(normalizeAIConfig({ apiKey: 'sk-session', anonymous: true }))
+
+    expect(sessionStore.getItem('ai-coach:ai-config')).not.toBeNull()
+    expect(localStore.getItem('ai-coach:ai-config')).toBeNull()
+
+    const loaded = await loadAIConfig()
+    expect(loaded).toMatchObject({ apiKey: 'sk-session', anonymous: true })
+  })
+
+  it('关闭匿名模式写入 localStorage，并清理会话副本', async () => {
+    await saveAIConfig(normalizeAIConfig({ apiKey: 'sk-persist', anonymous: true }))
+    await saveAIConfig(normalizeAIConfig({ apiKey: 'sk-persist', anonymous: false }))
+
+    expect(sessionStore.getItem('ai-coach:ai-config')).toBeNull()
+    expect(localStore.getItem('ai-coach:ai-config')).not.toBeNull()
+
+    const loaded = await loadAIConfig()
+    expect(loaded).toMatchObject({ apiKey: 'sk-persist', anonymous: false })
+  })
+
+  it('存储内容不是明文 JSON', async () => {
+    await saveAIConfig(normalizeAIConfig({ apiKey: 'sk-cipher-check', anonymous: false }))
+
+    const raw = localStore.getItem('ai-coach:ai-config') ?? ''
+    expect(raw).not.toContain('sk-cipher-check')
+    expect(raw.startsWith('v1.')).toBe(true)
+  })
+
+  it('读取失败时清除残留并回退默认配置', async () => {
+    localStore.setItem('ai-coach:ai-config', 'broken')
+
+    const loaded = await loadAIConfig()
+
+    expect(loaded).toStrictEqual(normalizeAIConfig({}))
+    expect(localStore.getItem('ai-coach:ai-config')).toBeNull()
+  })
+
+  it('clearAIConfig 同时清理两种存储与历史明文键', async () => {
+    localStore.setItem('apiKey', 'sk-legacy')
+    localStore.setItem('model', 'gpt-3.5-turbo')
+    await saveAIConfig(normalizeAIConfig({ apiKey: 'sk-a', anonymous: false }))
+    await saveAIConfig(normalizeAIConfig({ apiKey: 'sk-b', anonymous: true }))
+
+    clearAIConfig()
+
+    expect(localStore.getItem('ai-coach:ai-config')).toBeNull()
+    expect(sessionStore.getItem('ai-coach:ai-config')).toBeNull()
+    expect(localStore.getItem('apiKey')).toBeNull()
+    expect(localStore.getItem('model')).toBeNull()
+    await expect(loadAIConfig()).resolves.toStrictEqual(normalizeAIConfig({}))
   })
 })
 

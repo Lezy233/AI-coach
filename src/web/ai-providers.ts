@@ -19,6 +19,8 @@ export type AIConfig = {
 	model: string
 	/** 留空表示使用厂商默认地址；填代理地址可绕开浏览器 CORS 限制 */
 	baseUrl?: string
+	/** 匿名模式：配置只写入 sessionStorage，关闭浏览器即清除 */
+	anonymous: boolean
 }
 
 export const AI_PROVIDERS: AIProvider[] = [
@@ -48,7 +50,13 @@ export const AI_PROVIDERS: AIProvider[] = [
 
 export const DEFAULT_PROVIDER_ID: AIProviderId = 'deepseek'
 
+export const DEFAULT_ANONYMOUS = true
+
 const STORAGE_KEY = 'ai-coach:ai-config'
+const LEGACY_STORAGE_KEYS = ['apiKey', 'model']
+const CIPHER_VERSION = 'v1'
+const CIPHER_SECRET = 'ai-coach:local-config:v1'
+const CIPHER_SALT = 'ai-coach:salt'
 
 export function getProvider(providerId: string): AIProvider | undefined {
 	return AI_PROVIDERS.find((provider) => provider.id === providerId)
@@ -82,6 +90,7 @@ export function normalizeAIConfig(input: Partial<AIConfig>): AIConfig {
 		providerId: provider.id,
 		apiKey: input.apiKey?.trim() ?? '',
 		model,
+		anonymous: input.anonymous ?? DEFAULT_ANONYMOUS,
 	}
 
 	if (baseUrl !== '') {
@@ -89,24 +98,6 @@ export function normalizeAIConfig(input: Partial<AIConfig>): AIConfig {
 	}
 
 	return config
-}
-
-export function loadAIConfig(): AIConfig {
-	try {
-		const raw = localStorage.getItem(STORAGE_KEY)
-
-		if (raw === null) {
-			return normalizeAIConfig({})
-		}
-
-		return normalizeAIConfig(JSON.parse(raw) as Partial<AIConfig>)
-	} catch {
-		return normalizeAIConfig({})
-	}
-}
-
-export function saveAIConfig(config: AIConfig): void {
-	localStorage.setItem(STORAGE_KEY, JSON.stringify(normalizeAIConfig(config)))
 }
 
 export function maskApiKey(apiKey: string): string {
@@ -122,6 +113,160 @@ export function maskApiKey(apiKey: string): string {
 
 	return `${trimmed.slice(0, 4)}…${trimmed.slice(-4)}`
 }
+
+// ---------------------------------------------------------------------------
+// 加密存储
+// ---------------------------------------------------------------------------
+
+function getStorage(kind: 'session' | 'local'): Storage | undefined {
+	const storage = kind === 'session'
+		? globalThis.sessionStorage
+		: globalThis.localStorage
+
+	return storage ?? undefined
+}
+
+function toBase64(bytes: Uint8Array): string {
+	let binary = ''
+
+	for (const byte of bytes) {
+		binary += String.fromCharCode(byte)
+	}
+
+	return btoa(binary)
+}
+
+function fromBase64(text: string): Uint8Array<ArrayBuffer> {
+	const binary = atob(text)
+	const bytes = new Uint8Array(new ArrayBuffer(binary.length))
+
+	for (let index = 0; index < binary.length; index += 1) {
+		bytes[index] = binary.charCodeAt(index)
+	}
+
+	return bytes
+}
+
+async function deriveCipherKey(): Promise<CryptoKey> {
+	// 用固定口令派生出 AES 密钥：目的是避免明文出现在存储里，
+	// 不是真正的机密保护——前端代码本身对使用者可见。
+	const subtle = globalThis.crypto.subtle
+	const material = new TextEncoder().encode(`${CIPHER_SECRET}:${CIPHER_SALT}`)
+	const digest = await subtle.digest('SHA-256', material)
+
+	return subtle.importKey('raw', digest, { name: 'AES-GCM' }, false, [
+		'encrypt',
+		'decrypt',
+	])
+}
+
+/**
+ * 加密配置。没有 crypto.subtle（非安全上下文）时退回 base64 编码，
+ * 并带上 `plain.` 前缀，读取时仍能识别。
+ */
+export async function encryptConfig(config: AIConfig): Promise<string> {
+	const json = JSON.stringify(normalizeAIConfig(config))
+	const subtle = globalThis.crypto?.subtle
+
+	if (subtle === undefined) {
+		return `plain.${toBase64(new TextEncoder().encode(json))}`
+	}
+
+	const key = await deriveCipherKey()
+	const iv = globalThis.crypto.getRandomValues(new Uint8Array(12))
+	const cipher = await subtle.encrypt(
+		{ name: 'AES-GCM', iv },
+		key,
+		new TextEncoder().encode(json),
+	)
+
+	return `${CIPHER_VERSION}.${toBase64(iv)}.${toBase64(new Uint8Array(cipher))}`
+}
+
+export async function decryptConfig(payload: string): Promise<AIConfig | null> {
+	try {
+		let json: string
+
+		if (payload.startsWith('plain.')) {
+			json = new TextDecoder().decode(fromBase64(payload.slice('plain.'.length)))
+		} else {
+			const [version, ivPart, dataPart] = payload.split('.')
+
+			if (version !== CIPHER_VERSION || ivPart === undefined || dataPart === undefined) {
+				return null
+			}
+
+			const subtle = globalThis.crypto.subtle
+			const key = await deriveCipherKey()
+			const plain = await subtle.decrypt(
+				{ name: 'AES-GCM', iv: fromBase64(ivPart) },
+				key,
+				fromBase64(dataPart),
+			)
+			json = new TextDecoder().decode(plain)
+		}
+
+		return normalizeAIConfig(JSON.parse(json) as Partial<AIConfig>)
+	} catch {
+		return null
+	}
+}
+
+function clearLegacyKeys(): void {
+	for (const key of LEGACY_STORAGE_KEYS) {
+		getStorage('local')?.removeItem(key)
+	}
+}
+
+export function clearAIConfig(): void {
+	getStorage('session')?.removeItem(STORAGE_KEY)
+	getStorage('local')?.removeItem(STORAGE_KEY)
+	clearLegacyKeys()
+}
+
+/**
+ * 读取配置：匿名模式写 sessionStorage，关闭浏览器即清除；
+ * 非匿名模式写 localStorage 持久保存。两者都只存密文。
+ */
+export async function loadAIConfig(): Promise<AIConfig> {
+	clearLegacyKeys()
+
+	const sessionRaw = getStorage('session')?.getItem(STORAGE_KEY)
+	const localRaw = getStorage('local')?.getItem(STORAGE_KEY)
+	const raw = sessionRaw ?? localRaw
+
+	if (raw === null || raw === undefined) {
+		return normalizeAIConfig({})
+	}
+
+	const config = await decryptConfig(raw)
+
+	if (config === null) {
+		// 旧版明文或密钥不匹配的残留，直接清掉
+		clearAIConfig()
+		return normalizeAIConfig({})
+	}
+
+	return normalizeAIConfig({
+		...config,
+		anonymous: sessionRaw !== null && sessionRaw !== undefined,
+	})
+}
+
+export async function saveAIConfig(config: AIConfig): Promise<void> {
+	const normalized = normalizeAIConfig(config)
+	const payload = await encryptConfig(normalized)
+	const target = normalized.anonymous ? getStorage('session') : getStorage('local')
+	const other = normalized.anonymous ? getStorage('local') : getStorage('session')
+
+	other?.removeItem(STORAGE_KEY)
+	target?.setItem(STORAGE_KEY, payload)
+	clearLegacyKeys()
+}
+
+// ---------------------------------------------------------------------------
+// 连通性测试
+// ---------------------------------------------------------------------------
 
 export type ConnectionTestResult = {
 	ok: boolean

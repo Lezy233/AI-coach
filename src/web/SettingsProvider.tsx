@@ -1,5 +1,11 @@
-import { useCallback, useMemo, useState } from 'react';
-import { loadAIConfig, saveAIConfig, type AIConfig } from './ai-providers';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import {
+	clearAIConfig,
+	loadAIConfig,
+	normalizeAIConfig,
+	saveAIConfig,
+	type AIConfig,
+} from './ai-providers';
 import { SettingsContext } from './Settings'
 
 export function SettingsProvider({
@@ -7,17 +13,39 @@ export function SettingsProvider({
 }: {
 	children: React.ReactNode
 }) {
-	// 配置以 JSON 形式保存在本机 localStorage，首次渲染时读取一次。
-	const [settings, setSettings] = useState<AIConfig>(loadAIConfig);
+	const [settings, setSettings] = useState<AIConfig>(() => normalizeAIConfig({}));
+	const [ready, setReady] = useState(false);
 
-	const saveConfig = useCallback((config: AIConfig) => {
-		saveAIConfig(config);
-		setSettings(config);
+	useEffect(() => {
+		let cancelled = false;
+
+		void loadAIConfig().then((config) => {
+			if (!cancelled) {
+				setSettings(config);
+				setReady(true);
+			}
+		});
+
+		return () => {
+			cancelled = true;
+		};
+	}, []);
+
+	const saveConfig = useCallback(async (config: AIConfig) => {
+		const normalized = normalizeAIConfig(config);
+
+		await saveAIConfig(normalized);
+		setSettings(normalized);
+	}, []);
+
+	const clearConfig = useCallback(() => {
+		clearAIConfig();
+		setSettings(normalizeAIConfig({}));
 	}, []);
 
 	const value = useMemo(
-		() => ({ settings, saveConfig }),
-		[settings, saveConfig],
+		() => ({ settings, ready, saveConfig, clearConfig }),
+		[settings, ready, saveConfig, clearConfig],
 	);
 
 	return (

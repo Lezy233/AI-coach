@@ -1,6 +1,7 @@
 import { useId, useState } from 'react'
 import {
   AI_PROVIDERS,
+  DEFAULT_ANONYMOUS,
   getModels,
   getProvider,
   maskApiKey,
@@ -22,6 +23,7 @@ type Draft = {
   apiKey: string
   model: string
   baseUrl: string
+  anonymous: boolean
 }
 
 function toDraft(config: AIConfig): Draft {
@@ -30,16 +32,40 @@ function toDraft(config: AIConfig): Draft {
     apiKey: config.apiKey,
     model: config.model,
     baseUrl: config.baseUrl ?? '',
+    anonymous: config.anonymous,
   }
 }
 
+function storageHint(anonymous: boolean): string {
+  return anonymous
+    ? '匿名模式：配置加密后保存在当前标签页的 sessionStorage，关闭浏览器即自动清除。'
+    : '持久模式：配置加密后保存在 localStorage，关闭浏览器后仍会保留。'
+}
+
 /**
- * 最简 AI 配置面板：选择服务商 → 填 API Key → 选模型 → 测试连接 → 保存
- * 目前只保留 DeepSeek 与智谱 GLM 两家，未来会增加更多服务商
- * GLM 在 BYOK 模式下无法正常调用，此处只是为了演示多服务商的配置界面
+ * 最简 AI 配置面板：选择服务商 → 填 API Key → 选模型 → 测试连接 → 保存。
+ * 目前只保留 DeepSeek 与智谱 GLM 两家，配置以 AES-GCM 密文存储。
  */
 export function SettingsPanel() {
-  const { settings, saveConfig } = useSettings()
+  const { ready } = useSettings()
+  const titleId = useId()
+
+  if (!ready) {
+    return (
+      <section className="settings-section" aria-labelledby={titleId}>
+        <h2 id={titleId}>AI 配置</h2>
+        <p className="settings-status" role="status" aria-live="polite">
+          正在读取本地配置…
+        </p>
+      </section>
+    )
+  }
+
+  return <SettingsForm />
+}
+
+function SettingsForm() {
+  const { settings, saveConfig, clearConfig } = useSettings()
   const titleId = useId()
   const keyId = useId()
   const baseUrlId = useId()
@@ -47,9 +73,10 @@ export function SettingsPanel() {
   const [draft, setDraft] = useState<Draft>(() => toDraft(settings))
   const [showKey, setShowKey] = useState(false)
   const [testing, setTesting] = useState(false)
+  const [saving, setSaving] = useState(false)
   const [feedback, setFeedback] = useState<Feedback>({
     kind: 'idle',
-    message: '保存后，AI 分析会使用这里的配置。',
+    message: storageHint(settings.anonymous),
   })
 
   const provider = getProvider(draft.providerId)
@@ -70,12 +97,12 @@ export function SettingsPanel() {
       return
     }
 
-    setDraft({
+    setDraft((current) => ({
+      ...current,
       providerId: nextProvider.id,
-      apiKey: draft.apiKey,
       model: nextProvider.models[0]?.id ?? '',
       baseUrl: '',
-    })
+    }))
     setFeedback({ kind: 'idle', message: '已切换服务商，模型已重置为默认值。' })
   }
 
@@ -94,7 +121,7 @@ export function SettingsPanel() {
     })
   }
 
-  const handleSubmit = (event: React.FormEvent<HTMLFormElement>) => {
+  const handleSubmit = async (event: React.FormEvent<HTMLFormElement>) => {
     event.preventDefault()
 
     if (!canSave) {
@@ -102,11 +129,27 @@ export function SettingsPanel() {
       return
     }
 
-    const config = normalizeAIConfig(draft)
+    setSaving(true)
 
-    saveConfig(config)
-    setDraft(toDraft(config))
-    setFeedback({ kind: 'success', message: '已保存配置。' })
+    try {
+      const config = normalizeAIConfig(draft)
+
+      await saveConfig(config)
+      setDraft(toDraft(config))
+      setFeedback({ kind: 'success', message: `已保存配置。${storageHint(config.anonymous)}` })
+    } catch (error) {
+      const reason = error instanceof Error ? error.message : '未知错误'
+      setFeedback({ kind: 'error', message: `保存失败：${reason}` })
+    } finally {
+      setSaving(false)
+    }
+  }
+
+  const handleClear = () => {
+    clearConfig()
+    setDraft(toDraft(normalizeAIConfig({ anonymous: DEFAULT_ANONYMOUS })))
+    setShowKey(false)
+    setFeedback({ kind: 'success', message: '已清除所有配置。' })
   }
 
   return (
@@ -181,13 +224,24 @@ export function SettingsPanel() {
           </select>
         </div>
 
+        <label className="settings-checkbox">
+          <input
+            type="checkbox"
+            checked={draft.anonymous}
+            onChange={(event) => update({ anonymous: event.target.checked })}
+          />
+          <span>匿名模式（关闭浏览器后自动清除配置）</span>
+        </label>
+
+        <p className="settings-hint">{storageHint(draft.anonymous)}</p>
+
         {provider?.note !== undefined && (
           <p className="settings-note">{provider.note}</p>
         )}
 
         <div className="settings-actions">
-          <button type="submit" className="settings-primary" disabled={!canSave}>
-            保存配置
+          <button type="submit" className="settings-primary" disabled={!canSave || saving}>
+            {saving ? '保存中…' : '保存配置'}
           </button>
           <button
             type="button"
@@ -196,6 +250,13 @@ export function SettingsPanel() {
             onClick={() => void handleTest()}
           >
             {testing ? '测试中…' : '测试连接'}
+          </button>
+          <button
+            type="button"
+            className="settings-danger"
+            onClick={handleClear}
+          >
+            清除配置
           </button>
         </div>
       </form>
