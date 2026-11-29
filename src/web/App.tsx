@@ -2,6 +2,7 @@ import './App.css'
 import useSubmissions from './hooks/useSubmissions'
 import { StatsPanel } from './StatsPanel'
 import { SettingsProvider } from './SettingsProvider'
+import { AccountPanel } from './AccountPanel'
 import { ImportPanel } from './ImportPanel'
 import { AnalysisPanel } from './AnalysisPanel'
 import { SettingsPanel } from './SettingsPanel'
@@ -13,6 +14,8 @@ function App() {
     <section id="center">
       <StatsPanel subs={subs} />
       <SettingsProvider>
+        <AccountPanel />
+
         <ImportPanel importSubmissions={importSubmissions} />
 
         <AnalysisPanel />
