@@ -1,6 +1,6 @@
 import { useState, type ChangeEvent } from 'react'
 import type { Submission } from '../domain/submission'
-import { parseImportedSubmissionsJson } from '../platforms/luogu/import'
+import { parseImportedSubmissionsJson } from '../platforms/bundle'
 
 type ImportPanelProps = {
   importSubmissions: (

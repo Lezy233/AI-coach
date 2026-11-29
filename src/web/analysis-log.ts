@@ -70,6 +70,9 @@ const problemUrlBuilders: Record<Platform, (problem: Problem) => string | null> 
 	UVA: ({ id }) =>
 		`https://onlinejudge.org/index.php?option=com_onlinejudge&Itemid=8&page=show_problem&problem=${encodeURIComponent(id)}`,
 	CFGym: ({ id }) => `https://codeforces.com/gym/${encodeURIComponent(id)}`,
+	// QOJ 的题目 id 是全局数字，/problem/{id} 会自动落到所属比赛上下文
+	QOJ: ({ id }) => `https://qoj.ac/problem/${encodeURIComponent(id)}`,
+	NowCoder: ({ id }) => `https://ac.nowcoder.com/acm/problem/${encodeURIComponent(id)}`,
 	Other: () => null,
 };
 

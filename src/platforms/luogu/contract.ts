@@ -27,19 +27,6 @@ Record<number, Submission["submitStatus"]>
   14: "NAC",
 };
 
-export const VERDICTS = new Set<Submission["submitStatus"]>([
-  "CE",
-  "OLE",
-  "MLE",
-  "TLE",
-  "WA",
-  "RE",
-  "UKE",
-  "AC",
-  "NAC",
-]);
-
-
 export type RawLuoguRecord = {
   id: number;
   status: number;

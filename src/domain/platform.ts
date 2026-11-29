@@ -8,6 +8,8 @@ export const PLATFORMS = [
 	"POJ", 				// poj.org
 	"UVA", 				// uva.onlinejudge.org
 	"CFGym", 			// codeforces.com/gym
+	"QOJ", 				// qoj.ac
+	"NowCoder", 	// ac.nowcoder.com
 	"Other",
 ] as const;
 

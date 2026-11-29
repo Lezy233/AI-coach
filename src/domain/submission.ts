@@ -31,3 +31,25 @@ export type SubmissionKey = [platform: Platform, submitId: number];
 export function submissionKey({ platform, submitId }: Submission): SubmissionKey {
   return [platform, submitId];
 }
+
+/**
+ * 判定枚举全集。
+ *
+ * 原本只存在于洛谷的契约里，但导入校验与各平台映射都要用，
+ * 且它是领域概念而非某个平台的私有约定，故上移到此处。
+ */
+export const VERDICTS: ReadonlySet<Verdict> = new Set<Verdict>([
+  "CE",
+  "OLE",
+  "MLE",
+  "TLE",
+  "WA",
+  "RE",
+  "UKE",
+  "AC",
+  "NAC",
+]);
+
+export function isVerdict(value: unknown): value is Verdict {
+  return typeof value === "string" && VERDICTS.has(value as Verdict);
+}

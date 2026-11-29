@@ -1,11 +1,11 @@
 import { describe, expect, it } from "vitest";
-import luogu10086 from "../../test/fixtures/luogu-10086.json";
-import luogu10087 from "../../test/fixtures/luogu-10087.json";
-import luogu10088 from "../../test/fixtures/luogu-10088.json";
+import luogu10086 from "../test/fixtures/luogu-10086.json";
+import luogu10087 from "../test/fixtures/luogu-10087.json";
+import luogu10088 from "../test/fixtures/luogu-10088.json";
 import {
   parseImportedSubmissions,
   parseImportedSubmissionsJson,
-} from "./import";
+} from "./bundle";
 
 describe("parseImportedSubmissions", () => {
   it("解析浏览器拓展导出的完整 JSON", () => {
@@ -44,6 +44,68 @@ describe("parseImportedSubmissions", () => {
       .toBe(true);
   });
 
+  it("兼容旧版洛谷信封的顶层 uid", () => {
+    // 夹具就是旧格式：source + uid，没有 handle
+    expect(luogu10086).toHaveProperty("uid");
+    expect(parseImportedSubmissions(luogu10086)).toHaveLength(40);
+  });
+
+  it("解析 QOJ 与牛客的信封", () => {
+    const qoj = parseImportedSubmissions({
+      source: "qoj",
+      handle: "Lezy233",
+      exportedAt: "2026-11-30T00:00:00.000Z",
+      submissions: [
+        {
+          platform: "QOJ",
+          submitId: 720252,
+          submitTime: "2024-11-07T03:25:13.000Z",
+          submitStatus: "AC",
+          submitScore: 100,
+          submitContest: { contestId: 1821 },
+          problem: { platform: "QOJ", id: "9545", name: "Magical Set", difficulty: null },
+        },
+      ],
+    });
+
+    expect(qoj[0].platform).toBe("QOJ");
+
+    const nowcoder = parseImportedSubmissions({
+      source: "nowcoder",
+      handle: "62116790",
+      exportedAt: "2026-11-30T00:00:00.000Z",
+      submissions: [
+        {
+          platform: "NowCoder",
+          submitId: 74157179,
+          submitTime: "2024-12-12T18:34:59.000Z",
+          submitStatus: "AC",
+          submitScore: 100,
+          submitContest: null,
+          problem: { platform: "NowCoder", id: "285347", name: "三角谜题", difficulty: null },
+        },
+      ],
+    });
+
+    expect(nowcoder[0].problem.name).toBe("三角谜题");
+  });
+
+  it("拒绝 source 与记录 platform 不匹配的信封", () => {
+    expect(() => parseImportedSubmissions({
+      ...luogu10086,
+      // 换 source 但不换记录里的 platform：必须整包拒绝，避免把洛谷数据标成 QOJ
+      source: "qoj",
+      handle: "851600",
+    })).toThrow(/字段不符合预期/);
+  });
+
+  it("旧版 uid 兜底只对洛谷生效", () => {
+    expect(() => parseImportedSubmissions({
+      ...luogu10086,
+      source: "qoj",
+    })).toThrow(/handle 必须是非空字符串/);
+  });
+
   it("也可以直接解析 JSON 文本", () => {
     expect(parseImportedSubmissionsJson(JSON.stringify(luogu10086)))
       .toStrictEqual(parseImportedSubmissions(luogu10086));
@@ -78,18 +140,18 @@ describe("parseImportedSubmissions", () => {
     })).toThrow(/字段不符合预期/);
   });
 
-  it("拒绝 platform 不是 Luogu 的导出记录", () => {
+  it("拒绝 platform 大小写不规范的导出记录", () => {
     expect(() => parseImportedSubmissions({
       ...luogu10086,
       submissions: [{ ...luogu10086.submissions[0], platform: "luogu" }],
     })).toThrow(/字段不符合预期/);
   });
 
-  it("拒绝 source 不是 luogu 的信封", () => {
+  it("拒绝未知的 source", () => {
     expect(() => parseImportedSubmissions({
       ...luogu10086,
       source: "Luogu",
-    })).toThrow("导入文件的 source 必须为 luogu");
+    })).toThrow(/source 必须是/);
   });
 
   it("拒绝 submissions 不是数组的信封", () => {
