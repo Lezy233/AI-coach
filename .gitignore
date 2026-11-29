@@ -27,5 +27,8 @@ dist-ssr
 # export
 data/exports/*
 
+# agents
+.workbuddy/*
+
 # environment variables
 .env
