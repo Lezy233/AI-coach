@@ -1,14 +1,14 @@
-import { isPlatform } from "../domain/platform";
-import type { Problem } from "../domain/problem";
-import type { Submission } from "../domain/submission";
+import { isPlatform } from "../../domain/platform";
+import type { Problem } from "../../domain/problem";
+import type { Submission } from "../../domain/submission";
 import { LUOGU_PLATFORM, LUOGU_SOURCE } from "./contract";
 import {
 	isObject,
 	isFiniteNumber,
 	isInteger,
 	isValidDateString,
-	isVerdict,
-} from "./guards";
+} from "../guards";
+import { isVerdict } from "./guards";
 
 function invalidSubmission(index: number): Error {
 	return new Error(`导入文件中的 submission[${index}] 字段不符合预期`);

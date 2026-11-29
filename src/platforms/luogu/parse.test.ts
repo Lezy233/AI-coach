@@ -1,14 +1,14 @@
 import { describe, expect, it } from "vitest";
-import type { Submission } from "../domain/submission";
-import record1 from "../test/fixtures/1.json";
-import record2 from "../test/fixtures/2.json";
-import record3 from "../test/fixtures/3.json";
-import record4 from "../test/fixtures/4.json";
-import record5 from "../test/fixtures/5.json";
-import record6 from "../test/fixtures/6.json";
-import record7 from "../test/fixtures/7.json";
-import record8 from "../test/fixtures/8.json";
-import record9 from "../test/fixtures/9.json";
+import type { Submission } from "../../domain/submission";
+import record1 from "../../test/fixtures/1.json";
+import record2 from "../../test/fixtures/2.json";
+import record3 from "../../test/fixtures/3.json";
+import record4 from "../../test/fixtures/4.json";
+import record5 from "../../test/fixtures/5.json";
+import record6 from "../../test/fixtures/6.json";
+import record7 from "../../test/fixtures/7.json";
+import record8 from "../../test/fixtures/8.json";
+import record9 from "../../test/fixtures/9.json";
 import { parseSubmissionsPage } from "./parse";
 
 // Fixtures 保存的是单条记录，解析入口接收的是包含 result 的信封。

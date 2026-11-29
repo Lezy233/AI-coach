@@ -1,5 +1,5 @@
-import type { Platform } from "../domain/platform";
-import type { Submission } from "../domain/submission";
+import type { Platform } from "../../domain/platform";
+import type { Submission } from "../../domain/submission";
 
 export const LUOGU_PLATFORM: Platform = "Luogu";
 export const LUOGU_SOURCE = "luogu";

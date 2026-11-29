@@ -3,8 +3,8 @@ import {
 	parseAccountInput,
 	type AccountVerifyResult,
 	type CodeforcesProfile,
-} from "../domain/account";
-import { requestJson } from "../verify/http";
+} from "../account";
+import { requestJson } from "../http";
 import {
 	CODEFORCES_API_BASE,
 	CODEFORCES_PLATFORM,
@@ -57,7 +57,10 @@ export async function verifyCodeforcesAccount(
 	});
 
 	if (response.kind === "failure") {
-		return { ok: false, failure: response.failure };
+		return {
+		ok: false,
+		failure: { reason: response.reason, message: response.message },
+	};
 	}
 
 	// 注意顺序：Codeforces 对"查不到用户"返回的是 HTTP 400 + `status: FAILED` 的 JSON，

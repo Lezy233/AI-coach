@@ -1,4 +1,4 @@
-import type { AccountPlatform, PlatformAccount } from '../domain/account'
+import type { AccountPlatform, PlatformAccount } from '../platforms/account'
 import { db } from './storage/db'
 
 /**

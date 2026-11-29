@@ -1,4 +1,4 @@
-import type { Submission } from "../domain/submission";
+import type { Submission } from "../../domain/submission";
 import {
   LUOGU_CONTENT_ONLY_HEADER,
   LUOGU_CONTENT_ONLY_VALUE,
@@ -9,7 +9,7 @@ import {
   isObject,
   isPositiveInteger,
   isNonNegativeInteger,
-} from "./guards";
+} from "../guards";
 import { normalizeResult, parseSubmissionsPage } from "./parse"
 
 export type FetchProgress = {

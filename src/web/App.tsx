@@ -14,7 +14,7 @@ function App() {
     <section id="center">
       <StatsPanel subs={subs} />
       <SettingsProvider>
-        <AccountPanel />
+        <AccountPanel subs={subs} importSubmissions={importSubmissions} />
 
         <ImportPanel importSubmissions={importSubmissions} />
 

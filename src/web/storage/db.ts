@@ -1,6 +1,6 @@
 import Dexie, { type Table } from 'dexie';
 import type { AnalysisResult } from '../../domain/analysis';
-import type { AccountPlatform, PlatformAccount } from '../../domain/account';
+import type { AccountPlatform, PlatformAccount } from '../../platforms/account';
 import type { Submission, SubmissionKey } from '../../domain/submission';
 
 export type AnalysisLogEntry = {

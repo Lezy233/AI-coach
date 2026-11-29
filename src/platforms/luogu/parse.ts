@@ -1,4 +1,4 @@
-import type { Submission } from "../domain/submission";
+import type { Submission } from "../../domain/submission";
 import {
   LUOGU_PLATFORM,
   STATUS_TO_VERDICT,
@@ -9,7 +9,7 @@ import {
   isNullableObject,
   isFiniteNumber,
   isNullableNumber,
-} from "./guards";
+} from "../guards";
 
 /**
  * 洛谷接口的 result 可能是：

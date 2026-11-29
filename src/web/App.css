@@ -834,6 +834,17 @@ a.analysis-problem:focus-visible {
   color: #b42318;
 }
 
+.account-status[data-kind='done'] {
+  color: var(--accent);
+}
+
+/* 同步动作属于账号卡片的附属操作，与上方校验按钮留出分隔 */
+.account-sync {
+  display: grid;
+  gap: 6px;
+  padding-top: 2px;
+}
+
 .account-card {
   display: grid;
   gap: 2px;

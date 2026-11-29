@@ -1,4 +1,4 @@
-import { isObject, readNumber, readString } from "../domain/guards";
+import { isObject, readNumber, readString } from "../guards";
 
 export type AtCoderSubmissionSample = {
 	id: number;

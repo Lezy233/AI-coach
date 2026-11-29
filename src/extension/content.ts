@@ -1,4 +1,4 @@
-import { fetchSubmissions } from "../luogu/fetch";
+import { fetchSubmissions } from "../platforms/luogu/fetch";
 import type { Submission } from "../domain/submission";
 import { downloadSubmissions } from "./export";
 

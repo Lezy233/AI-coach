@@ -1,8 +1,8 @@
 import { afterEach, describe, expect, it, vi } from "vitest";
-import record1 from "../test/fixtures/1.json";
-import record2 from "../test/fixtures/2.json";
-import record3 from "../test/fixtures/3.json";
-import record4 from "../test/fixtures/4.json";
+import record1 from "../../test/fixtures/1.json";
+import record2 from "../../test/fixtures/2.json";
+import record3 from "../../test/fixtures/3.json";
+import record4 from "../../test/fixtures/4.json";
 import { fetchSubmissions } from "./fetch";
 
 function envelope(

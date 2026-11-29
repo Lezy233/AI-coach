@@ -4,8 +4,8 @@ import {
 	type AccountVerifyFailure,
 	type AccountVerifyResult,
 	type AtCoderProfile,
-} from "../domain/account";
-import { requestJson } from "../verify/http";
+} from "../account";
+import { requestJson } from "../http";
 import {
 	ATCODER_AC_RANK_PATH,
 	ATCODER_API_BASE,
@@ -42,7 +42,10 @@ async function lookupAcRank(
 	});
 
 	if (response.kind === "failure") {
-		return { kind: "failure", failure: response.failure };
+		return {
+			kind: "failure",
+			failure: { reason: response.reason, message: response.message },
+		};
 	}
 
 	// 【实测 2026-11-30】不存在的用户返回 404 {"error":"not found"}
@@ -125,7 +128,10 @@ export async function verifyAtCoderAccount(
 	});
 
 	if (response.kind === "failure") {
-		return { ok: false, failure: response.failure };
+		return {
+			ok: false,
+			failure: { reason: response.reason, message: response.message },
+		};
 	}
 
 	if (response.status !== 200) {

@@ -3,7 +3,7 @@ import {
 	readNumber,
 	readString,
 	type UnknownRecord,
-} from "../domain/guards";
+} from "../guards";
 
 export type CodeforcesUser = {
 	handle: string;

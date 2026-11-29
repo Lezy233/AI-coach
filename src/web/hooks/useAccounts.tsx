@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useState } from 'react'
-import type { AccountPlatform, PlatformAccount } from '../../domain/account'
+import type { AccountPlatform, PlatformAccount } from '../../platforms/account'
 import { deleteAccount, listAccounts, saveAccount } from '../account-store'
 
 /**

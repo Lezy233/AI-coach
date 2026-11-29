@@ -1,6 +1,6 @@
 import { useEffect, useId, useRef, useState } from "react";
-import { verifyAtCoderAccount } from "../atcoder/verify";
-import { verifyCodeforcesAccount } from "../codeforces/verify";
+import { verifyAtCoderAccount } from "../platforms/atcoder/verify";
+import { verifyCodeforcesAccount } from "../platforms/codeforces/verify";
 import {
   ACCOUNT_PLATFORMS,
   verifyLuoguAccountInput,
@@ -8,9 +8,12 @@ import {
   type AccountProfile,
   type AccountVerifyResult,
   type PlatformAccount,
-} from "../domain/account";
+} from "../platforms/account";
+import { isFetchablePlatform } from "../platforms/fetch";
+import type { Submission } from "../domain/submission";
 import { findAccount } from "./account-store";
 import { useAccounts } from "./hooks/useAccounts";
+import { usePlatformSync } from "./hooks/usePlatformSync";
 
 type PlatformSpec = {
   /** 平台短名，用于摘要行 */
@@ -136,6 +139,14 @@ function runVerify(
   return verifyAtCoderAccount(raw, { signal });
 }
 
+type AccountPanelProps = {
+  /** 本地全部提交，仅用于推导增量同步的游标 */
+  subs: readonly Submission[];
+  importSubmissions: (
+    batch: Submission[],
+  ) => Promise<{ imported: number; overwritten: number }>;
+};
+
 function AccountCard({ account }: { account: PlatformAccount }) {
   const profile = account.profile;
 
@@ -162,8 +173,13 @@ function AccountCard({ account }: { account: PlatformAccount }) {
   );
 }
 
-export function AccountPanel() {
+export function AccountPanel({ subs, importSubmissions }: AccountPanelProps) {
   const { accounts, ready, save, remove } = useAccounts();
+  const {
+    states: syncStates,
+    sync,
+    abort: abortSync,
+  } = usePlatformSync({ subs, importSubmissions });
   const titleId = useId();
   const [rows, setRows] = useState<RowStates>(emptyRows);
   const controllers = useRef<Partial<Record<AccountPlatform, AbortController>>>({});
@@ -356,6 +372,45 @@ export function AccountPanel() {
               )}
 
               {saved !== undefined && <AccountCard account={saved} />}
+
+              {isFetchablePlatform(platform) && saved !== undefined && (
+                <div className="account-sync">
+                  <div className="settings-inline">
+                    <button
+                      type="button"
+                      className="settings-secondary"
+                      disabled={syncStates[platform].status === "running"}
+                      onClick={() => {
+                        void sync(platform, saved.handle);
+                      }}
+                    >
+                      {syncStates[platform].status === "running" ? "同步中…" : "同步提交记录"}
+                    </button>
+                    {syncStates[platform].status === "running" && (
+                      <button
+                        type="button"
+                        className="settings-danger"
+                        onClick={() => {
+                          abortSync(platform);
+                        }}
+                      >
+                        取消
+                      </button>
+                    )}
+                  </div>
+
+                  {syncStates[platform].message !== "" && (
+                    <p
+                      className="account-status"
+                      data-kind={syncStates[platform].status}
+                      role={syncStates[platform].status === "error" ? "alert" : "status"}
+                      aria-live="polite"
+                    >
+                      {syncStates[platform].message}
+                    </p>
+                  )}
+                </div>
+              )}
             </div>
           );
         })}

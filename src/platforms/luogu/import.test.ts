@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest";
-import luogu10086 from "../test/fixtures/luogu-10086.json";
-import luogu10087 from "../test/fixtures/luogu-10087.json";
-import luogu10088 from "../test/fixtures/luogu-10088.json";
+import luogu10086 from "../../test/fixtures/luogu-10086.json";
+import luogu10087 from "../../test/fixtures/luogu-10087.json";
+import luogu10088 from "../../test/fixtures/luogu-10088.json";
 import {
   parseImportedSubmissions,
   parseImportedSubmissionsJson,
