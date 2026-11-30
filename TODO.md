@@ -1,10 +1,13 @@
 # 项目代办清单
 
 ## Backlog
-
-- [ ] 添加响应导出字段: `language` `time` `memory` `sourceCodeLength`
-- [ ] 多 OJ 平台适配
-	- 两种 key 序列化并存：domain 的 tuple submissionKey 和 App 的字符串 submissionUiKey 是同一身份的两份编码——将来 platform 值含 : 之类字符时 UI key 会撞车
+> 按优先级划分
+- [ ] 用户级数据导出
+- [ ] 用户画像 + 跟课题单录入
+- [ ] 双模式教练（体检 + 咨询）
 - [ ] AnalysisPanel 优化
 	- 接入外部权威源实时更新 llm 底层数据引擎
 	- 测试连接时更新可选择模型
+- [ ] 题单数据包
+- [ ] 教练知识库
+- [ ] 添加响应导出字段: `language` `time` `memory` `sourceCodeLength`
