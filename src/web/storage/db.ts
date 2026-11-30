@@ -1,6 +1,8 @@
 import Dexie, { type Table } from 'dexie';
 import type { AnalysisResult } from '../../domain/analysis';
 import type { AccountPlatform, PlatformAccount } from '../../platforms/account';
+import type { ProblemList } from '../../domain/problem-list';
+import type { UserProfile } from '../../domain/profile';
 import type { Submission, SubmissionKey } from '../../domain/submission';
 
 export type AnalysisLogEntry = {
@@ -12,10 +14,17 @@ export type AnalysisLogEntry = {
 	inputHash: string;
 };
 
+/** profile 是单例表：固定主键，避免同一个浏览器里出现多份画像 */
+export const PROFILE_RECORD_ID = 'local';
+
+export type UserProfileRecord = UserProfile & { id: typeof PROFILE_RECORD_ID };
+
 class AppDatabase extends Dexie {
 	submissions!: Table<Submission, SubmissionKey>;
 	analysisLog!: Table<AnalysisLogEntry, number>;
 	platformAccounts!: Table<PlatformAccount, AccountPlatform>;
+	profile!: Table<UserProfileRecord, string>;
+	problemLists!: Table<ProblemList, string>;
 
 	constructor() { // 投入生产环境前每次修改无须考虑兼容性，直接弃库
 		super('AppDatabase');
@@ -29,6 +38,15 @@ class AppDatabase extends Dexie {
 			submissions: '[platform+submitId]',
 			analysisLog: '++id, createdAt',
 			platformAccounts: 'platform',
+		});
+		// v3：新增用户画像与本地题单，供「用户级数据备份」读写。
+		// 只新增表、不改动既有表的键路径，因此旧数据会被完整保留
+		this.version(3).stores({
+			submissions: '[platform+submitId]',
+			analysisLog: '++id, createdAt',
+			platformAccounts: 'platform',
+			profile: 'id',
+			problemLists: 'id',
 		});
 	}
 }

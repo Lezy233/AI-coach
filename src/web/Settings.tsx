@@ -7,7 +7,7 @@ export type SettingsContextValue = {
   ready: boolean;
   /** 保存配置（加密后写入 sessionStorage 或 localStorage） */
   saveConfig: (config: AIConfig) => Promise<void>;
-  /** 清除所有已保存的配置 */
+  /** 清除已保存的 AI 配置（仅 storage 中的密文，不涉及 Dexie 用户数据） */
   clearConfig: () => void;
 };
 

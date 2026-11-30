@@ -1,4 +1,5 @@
 import { isPlatform, type Platform } from "../domain/platform";
+import type { Problem } from "../domain/problem";
 import { isVerdict, type Submission } from "../domain/submission";
 import {
 	isFiniteNumber,
@@ -60,65 +61,86 @@ export function serializeBundle(
 
 // ---------------------------------------------------------------------------
 // 解析
+//
+// 下面两个 `parse*Record` 是导入侧唯一的收窄实现，被两条入口共用：
+// 1. 扩展信封（`parseImportedSubmissions`）：平台由 `source` 固定；
+// 2. 整机备份包（`web/backup-format.ts`）：包内混合多平台，平台取自记录本身。
+// 因此它们接收 `path` 而不是下标，也不假设「一包一平台」。
 // ---------------------------------------------------------------------------
 
-function invalidSubmission(index: number): Error {
-	return new Error(`导入文件中的 submission[${index}] 字段不符合预期`);
+function invalidRecord(path: string): Error {
+	return new Error(`导入文件中的 ${path} 字段不符合预期`);
 }
 
-function parseProblem(
-	input: UnknownRecord,
-	platform: Platform,
-	index: number,
-): Submission["problem"] {
-	if (!isObject(input.problem)) {
-		throw invalidSubmission(index);
+/**
+ * 收窄单条题目记录。
+ *
+ * @param path 错误信息里的定位串，如 `submission[3]`、`lists[0].problems[2]`
+ * @param expectedPlatform 给出时，记录自身的 platform 必须与之一致
+ */
+export function parseProblemRecord(
+	input: unknown,
+	path: string,
+	expectedPlatform?: Platform,
+): Problem {
+	if (!isObject(input)) {
+		throw invalidRecord(path);
 	}
 
-	const problem = input.problem;
-
 	if (
-		!isPlatform(problem.platform) ||
-		typeof problem.id !== "string" ||
-		problem.id.length === 0 ||
-		typeof problem.name !== "string" ||
-		problem.name.length === 0 ||
-		!(problem.difficulty === null || isFiniteNumber(problem.difficulty))
+		!isPlatform(input.platform) ||
+		typeof input.id !== "string" ||
+		input.id.length === 0 ||
+		typeof input.name !== "string" ||
+		input.name.length === 0 ||
+		!(input.difficulty === null || isFiniteNumber(input.difficulty))
 	) {
-		throw invalidSubmission(index);
+		throw invalidRecord(path);
 	}
 
 	// 同一条记录里 platform 出现两种取值，说明导出侧拼装出错，宁可整包拒绝
-	if (problem.platform !== platform) {
-		throw invalidSubmission(index);
+	if (expectedPlatform !== undefined && input.platform !== expectedPlatform) {
+		throw invalidRecord(path);
 	}
 
 	return {
-		platform: problem.platform,
-		id: problem.id,
-		name: problem.name,
-		difficulty: problem.difficulty,
+		platform: input.platform,
+		id: input.id,
+		name: input.name,
+		difficulty: input.difficulty,
 	};
 }
 
-function parseSubmission(
+/**
+ * 收窄单条提交记录。
+ *
+ * @param path 错误信息里的定位串
+ * @param expectedPlatform 给出时（扩展信封场景），记录与题目的 platform 都必须与之一致
+ */
+export function parseSubmissionRecord(
 	input: unknown,
-	platform: Platform,
-	index: number,
+	path: string,
+	expectedPlatform?: Platform,
 ): Submission {
 	if (!isObject(input)) {
-		throw new Error(`导入文件中的 submission[${index}] 必须是对象`);
+		throw new Error(`导入文件中的 ${path} 必须是对象`);
 	}
 
 	if (
-		input.platform !== platform ||
+		!isPlatform(input.platform) ||
 		!isInteger(input.submitId) ||
 		!(input.submitScore === null || isFiniteNumber(input.submitScore)) ||
 		!isValidDateString(input.submitTime) ||
 		!(input.submitContest === null || isObject(input.submitContest)) ||
 		!isVerdict(input.submitStatus)
 	) {
-		throw invalidSubmission(index);
+		throw invalidRecord(path);
+	}
+
+	const platform = input.platform;
+
+	if (expectedPlatform !== undefined && platform !== expectedPlatform) {
+		throw invalidRecord(path);
 	}
 
 	return {
@@ -128,7 +150,7 @@ function parseSubmission(
 		submitStatus: input.submitStatus,
 		submitScore: input.submitScore,
 		submitContest: input.submitContest,
-		problem: parseProblem(input, platform, index),
+		problem: parseProblemRecord(input.problem, path, platform),
 	};
 }
 
@@ -176,7 +198,7 @@ export function parseImportedSubmissions(input: unknown): Submission[] {
 	}
 
 	return input.submissions.map((record, index) =>
-		parseSubmission(record, platform, index),
+		parseSubmissionRecord(record, `submission[${index}]`, platform),
 	);
 }
 

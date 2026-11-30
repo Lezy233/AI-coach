@@ -38,6 +38,8 @@
 - 页面组件：`src/web/App.tsx`
 - 本地数据库：`src/web/storage/db.ts`
 - 提交记录 Hook：`src/web/hooks/useSubmissions.tsx`
+- 备份包格式与收窄：`src/web/backup-format.ts`
+- 备份读写：`src/web/backup-store.ts`；整体清空 `src/web/local-data.ts`；备份面板 `src/web/BackupPanel.tsx`
 - AI 配置面板：`src/web/SettingsPanel.tsx`（DeepSeek / 智谱 GLM 两家，配置以 AES-GCM 密文存储）
 - 厂商与模型清单：`src/web/ai-providers.ts`
 - 构建配置：`vite.config.ts`
@@ -125,7 +127,38 @@ pnpm lint             # 运行 ESLint
 
 Web 站点中的 Dexie 数据库属于当前网站源；它与洛谷页面中的数据存储相互隔离，不会因为共用代码而自动同步。提交记录使用 `[platform+submitId]` 复合主键，不同平台的相同数值提交 ID 互不影响。
 
-项目处于开发阶段，不提供旧数据迁移；数据库结构或 `Submission` 字段变更后，需要清除一次网站源下的旧 `AppDatabase` IndexedDB 数据。
+项目处于开发阶段，不提供旧数据迁移；数据库结构或 `Submission` 字段变更后，需要清除一次网站源下的旧 `AppDatabase` IndexedDB 数据。`v3` 只是新增 `profile` 与 `problemLists` 两张表、未改动既有键路径，因此旧数据会被完整保留，无须清库。
+
+## 用户级数据备份
+
+「数据备份」面板把本机全部用户数据打成一个 JSON 包下载，或从备份包恢复。它与上面「导入提交记录」的分工是：后者只接收扩展采集的**单平台**信封（`source` 决定平台），这里的包跨平台混合，并额外带上分析历史、题单与画像。
+
+落盘格式（`schemaVersion: 1`，日期均为带时区的 ISO 字符串）：
+
+```json
+{
+  "schemaVersion": 1,
+  "exportedAt": "2026-12-01T00:19:31.000Z",
+  "profile": {
+    "displayName": "",
+    "goal": "",
+    "notes": "",
+    "updatedAt": "2026-11-20T10:00:00.000Z"
+  },
+  "submissions": [{ "platform": "Luogu", "submitId": 246901955, "submitTime": "…", "submitStatus": "NAC", "submitScore": 70, "submitContest": null, "problem": { "platform": "Luogu", "id": "T684526", "name": "…", "difficulty": 3 } }],
+  "analysisHistory": [{ "summary": "…", "suggestions": [], "masteryProfile": "…", "followUp": [] }],
+  "lists": [{ "id": "…", "name": "图论补强", "problems": [], "createdAt": "…", "updatedAt": "…" }]
+}
+```
+
+- **API Key 绝不进包**。AI 配置存在 `localStorage` / `sessionStorage` 的密文里，备份层（`backup-store.ts`）从不读取它；序列化采用逐字段白名单（`backup-format.ts` 的 `toExport*`），任何未显式声明的字段都不会被写出。包里同样不含平台账号绑定——那是可随时重新校验的公开标识。
+- **导入走已有的收窄管线**。提交记录复用 `platforms/bundle.ts` 的 `parseSubmissionRecord`（扩展信封与备份包共用同一实现），分析结果复用 `analysis/parse.ts` 的 `parseAnalysisResult`，题单题目复用 `parseProblemRecord`。任一条不合规即整包拒绝，不会把原始 JSON 直接写入数据库。
+- **导入是合并而非替换**。提交记录按 `[platform+submitId]`、题单按 `id` 覆盖，库中已有而包里没有的数据不会被删除；`profile` 为 `null` 时保留本地画像。
+- **分析历史的去重与时间**。备份包只带 `AnalysisResult`，不含原始 `createdAt`，因此导入时按结果正文去重，并按包内顺序接在库中最后一条之后重新计时，使「最新一条仍是最后一条」这一界面假设成立；其 `inputHash` 带 `imported:` 前缀，不会命中「输入未变化就跳过调用」的判定。
+- 整个恢复过程在一个 Dexie 事务内完成，任一步失败整体回滚。
+- **清除全部本地数据**（同一面板的「危险操作」区）是两步操作：先统计并展示将被删除的提交、分析历史、账号、题单、画像条数，确认后才执行。它清空 Dexie 的五张表，并调用 `clearConfig()` 清除 AI 配置密文，随后刷新提交统计与账号面板状态。注意它与「AI 配置」面板里的「清除 AI 配置」是两件事：后者只删 storage 里的密文，不影响 IndexedDB 中的任何数据。
+
+画像（`src/domain/profile.ts`）与题单（`src/domain/problem-list.ts`）目前只有数据模型、没有录入界面，对应 TODO 中的「用户画像 + 跟课题单录入」；备份包已按这两张表读写，录入界面落地后无需再改导出格式。
 
 ## 当前边界
 
@@ -138,7 +171,7 @@ Web 站点中的 Dexie 数据库属于当前网站源；它与洛谷页面中的
 
 - 配置（含 API Key）使用 Web Crypto 的 AES-GCM 加密后写入浏览器存储，键名 `ai-coach:ai-config`。
 - **匿名模式默认开启**：密文写入 `sessionStorage`，关闭浏览器（会话结束）即自动清除；关闭匿名模式后改写 `localStorage`，刷新与重开浏览器都会保留。
-- 面板提供「清除配置」按钮，同时清理 sessionStorage、localStorage 以及早期版本遗留的明文 `apiKey` / `model` 键。
+- 面板提供「清除 AI 配置」按钮，同时清理 sessionStorage、localStorage 以及早期版本遗留的明文 `apiKey` / `model` 键。**它只管 AI 配置**：提交记录、分析历史与账号绑定在 Dexie 中，不受影响；要一并删除请用「数据备份」面板的「清除全部本地数据」。
 - 加密口令内置在前端代码中，目的只是避免明文可读，**不是真正的机密保护**；需要更强保障时应把调用移到服务端。
 
 ## 浏览器直连 AI 厂商的限制

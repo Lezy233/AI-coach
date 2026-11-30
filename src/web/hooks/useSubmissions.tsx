@@ -1,12 +1,8 @@
 import { useEffect, useState } from 'react'
 import { db } from '../storage/db'
 import type { Platform } from '../../domain/platform'
-import {
-  submissionKey,
-  type Submission,
-  type SubmissionKey,
-  type Verdict,
-} from '../../domain/submission'
+import type { Submission, Verdict } from '../../domain/submission'
+import { putSubmissions } from '../submission-store'
 
 function useSubmissions() {
   const [subs, setSubs] = useState<Submission[]>([]);
@@ -25,21 +21,16 @@ function useSubmissions() {
     };
   }, []);
 
+  /** 外部直接改库（如整机备份恢复）之后，用它把界面状态同步回来 */
+  const refresh = async () => {
+    setSubs(await db.submissions.toArray());
+  };
+
   const importSubmissions = async (batch: Submission[]) => {
-    const keysBySerializedKey = new Map<string, SubmissionKey>();
-    for (const submission of batch) {
-      const key = submissionKey(submission);
-      keysBySerializedKey.set(JSON.stringify(key), key);
-    }
-    const keys = [...keysBySerializedKey.values()];
-    const existingRows = await db.submissions.bulkGet(keys);
-    const overwritten = existingRows.filter((row) => row !== undefined).length;
+    const result = await putSubmissions(batch);
+    await refresh();
 
-    await db.submissions.bulkPut(batch);
-    const rows = await db.submissions.toArray();
-    setSubs(rows);
-
-    return { imported: keys.length - overwritten, overwritten };
+    return result;
   }
 
   // TODO: delete
@@ -70,7 +61,7 @@ function useSubmissions() {
     handleMarkVerdict(platform, targetID, "AC");
   };
 
-  return { subs, importSubmissions, markAC };
+  return { subs, importSubmissions, refresh, markAC };
 }
 
 export default useSubmissions;

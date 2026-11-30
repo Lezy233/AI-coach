@@ -149,7 +149,10 @@ function SettingsForm() {
     clearConfig()
     setDraft(toDraft(normalizeAIConfig({ anonymous: DEFAULT_ANONYMOUS })))
     setShowKey(false)
-    setFeedback({ kind: 'success', message: '已清除所有配置。' })
+    setFeedback({
+      kind: 'success',
+      message: '已清除 AI 配置。提交记录、分析历史与账号绑定仍保留在本机，如需一并删除请用「数据备份」面板的「清除全部本地数据」。',
+    })
   }
 
   return (
@@ -256,7 +259,7 @@ function SettingsForm() {
             className="settings-danger"
             onClick={handleClear}
           >
-            清除配置
+            清除 AI 配置
           </button>
         </div>
       </form>
