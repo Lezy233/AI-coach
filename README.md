@@ -4,6 +4,10 @@
 
 目前支持从洛谷抓取提交记录并导出 JSON；AI Coach 静态站点和模型分析能力仍在开发中。
 
+## 如何使用
+
+开箱即用：[AI-Coach](https://lezy233.github.io/AI-coach/)
+
 ## 项目组成
 
 ### 浏览器扩展
