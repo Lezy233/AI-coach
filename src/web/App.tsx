@@ -5,6 +5,8 @@ import { StatsPanel } from './StatsPanel'
 import { SettingsProvider } from './SettingsProvider'
 import { AccountPanel } from './AccountPanel'
 import { ImportPanel } from './ImportPanel'
+import { ProblemListsPanel } from './ProblemListsPanel'
+import { ProfilePanel } from './ProfilePanel'
 import { BackupPanel } from './BackupPanel'
 import { AnalysisPanel } from './AnalysisPanel'
 import { SettingsPanel } from './SettingsPanel'
@@ -32,6 +34,11 @@ function App() {
         />
 
         <ImportPanel importSubmissions={importSubmissions} />
+
+        <ProblemListsPanel />
+
+        {/* 备份导入会整体改写画像，换 key 让表单重新从库里取一次值 */}
+        <ProfilePanel key={`profile-${dataVersion}`} />
 
         <BackupPanel onDataChanged={handleDataChanged} />
 

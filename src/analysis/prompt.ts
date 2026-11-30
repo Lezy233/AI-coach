@@ -1,4 +1,5 @@
 import type { AnalysisResult } from '../domain/analysis';
+import type { UserProfile } from '../domain/profile';
 import type { SubmissionStats } from '../domain/stats';
 import type { Submission } from '../domain/submission';
 import type { ChatMessage } from './client';
@@ -10,11 +11,16 @@ import type { ChatMessage } from './client';
  * 调整 buildUserContent 的字段或结构——都必须手动 +1。
  * 该版本号会进入分析指纹，用来让旧的分析结果失效并触发重新生成。
  */
-export const PROMPT_VERSION = 1;
+export const PROMPT_VERSION = 2;
 
 export type BuildAnalysisMessagesInput = {
 	submissions: readonly Submission[];
 	stats: SubmissionStats;
+	/**
+	 * 用户画像；`null` 表示本机尚未填写。
+	 * 未填写时不注入「用户画像」小节，并在 user content 中显式说明，避免模型臆测。
+	 */
+	profile: UserProfile | null;
 	previousResult?: AnalysisResult | null;
 };
 
@@ -55,14 +61,50 @@ const SYSTEM_PROMPT = [
 	'- 如果输入包含上一轮分析结果，它会在前一条 assistant 消息中；请为上一轮每条 suggestion 输出一条 followUp，suggestionRef 使用对应的 title。',
 	'- 如果没有上一轮分析结果，省略 followUp 字段。',
 	'- 不要编造输入中不存在的提交记录或题目；信息不足时给出更少但更可靠的建议。',
+	'- 如果提供了用户画像：称呼用户时使用 displayName（为空则用 "你"）；建议需结合 goal 与 notes 中声明的目标与约束。',
+	'- 画像信息不足时按通用教练口吻给出建议，不要编造画像中不存在的信息。',
+	'- category 的取值与 followUp 的填写规则保持不变，仍按上面的约定执行。',
 ].join('\n');
+
+/** 画像字段留空时的占位，避免模型把空字符串当成「用户叫这个名字」 */
+const PROFILE_EMPTY_FIELD = '（未填写）';
+
+function formatProfileField(value: string): string {
+	const trimmed = value.trim();
+
+	return trimmed === '' ? PROFILE_EMPTY_FIELD : trimmed;
+}
+
+/**
+ * 画像小节。`null` 时整节省略，但必须在 user content 中显式声明，
+ * 否则模型可能在没有任何画像信息的情况下编造称呼或目标。
+ */
+function buildProfileSection(profile: UserProfile | null): string[] {
+	if (profile === null) {
+		return [
+			'本次未提供用户画像：请按通用教练口吻给出建议，不要假设用户的身份、目标或时间安排。',
+			'',
+		];
+	}
+
+	return [
+		'## 用户画像',
+		`- 称呼：${formatProfileField(profile.displayName)}`,
+		`- 练习目标：${formatProfileField(profile.goal)}`,
+		`- 补充说明：${formatProfileField(profile.notes)}`,
+		'',
+	];
+}
 
 function buildUserContent(
 	submissions: readonly Submission[],
 	stats: SubmissionStats,
+	profile: UserProfile | null,
 	hasPreviousResult: boolean,
 ): string {
 	const parts = [
+		// 画像放在统计数据之前：模型先建立「为谁、为什么练」的上下文，再看数字
+		...buildProfileSection(profile),
 		'## 统计数据',
 		'```json',
 		JSON.stringify(stats, null, 2),
@@ -88,6 +130,7 @@ function buildUserContent(
 export function buildAnalysisMessages({
 	submissions,
 	stats,
+	profile,
 	previousResult,
 }: BuildAnalysisMessagesInput): ChatMessage[] {
 	const hasPreviousResult = previousResult !== undefined && previousResult !== null;
@@ -104,7 +147,7 @@ export function buildAnalysisMessages({
 
 	messages.push({
 		role: 'user',
-		content: buildUserContent(submissions, stats, hasPreviousResult),
+		content: buildUserContent(submissions, stats, profile, hasPreviousResult),
 	});
 
 	return messages;

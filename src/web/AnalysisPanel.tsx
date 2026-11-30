@@ -9,7 +9,7 @@ import { parseAnalysisResultJson } from '../analysis/parse'
 import { buildAnalysisMessages } from '../analysis/prompt'
 import { useSettings } from './hooks/useSettings'
 import { resolveBaseUrl } from './ai-providers'
-import { db } from './storage/db'
+import { db, PROFILE_RECORD_ID } from './storage/db'
 import {
   FOLLOW_UP_STATUS_LABELS,
   getProblemUrl,
@@ -194,10 +194,14 @@ export function AnalysisPanel() {
 
       setMessage('正在生成分析，请稍候…')
 
+      // 画像现读现用：用户在「用户画像」面板保存后无需重新加载页面
+      const profileRecord = await db.profile.get(PROFILE_RECORD_ID)
+
       const content = await requestAnalysis(
         buildAnalysisMessages({
           submissions,
           stats,
+          profile: profileRecord ?? null,
           previousResult: previousLog?.result ?? null,
         }),
         { apiKey, model, baseUrl: resolveBaseUrl(settings), signal: controller.signal },

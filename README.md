@@ -41,6 +41,9 @@
 - 备份包格式与收窄：`src/web/backup-format.ts`
 - 备份读写：`src/web/backup-store.ts`；整体清空 `src/web/local-data.ts`；备份面板 `src/web/BackupPanel.tsx`
 - AI 配置面板：`src/web/SettingsPanel.tsx`（DeepSeek / 智谱 GLM 两家，配置以 AES-GCM 密文存储）
+- 用户画像面板：`src/web/ProfilePanel.tsx`；题单面板：`src/web/ProblemListsPanel.tsx`
+- 题单粘贴解析 / 完成度纯函数：`src/domain/list-parse.ts`、`src/domain/list-progress.ts`
+- Prompt 组装：`src/analysis/prompt.ts`（`PROMPT_VERSION` 进分析指纹，改 prompt 必须 +1）
 - 厂商与模型清单：`src/web/ai-providers.ts`
 - 构建配置：`vite.config.ts`
 - 构建产物：`dist/`
@@ -158,7 +161,11 @@ Web 站点中的 Dexie 数据库属于当前网站源；它与洛谷页面中的
 - 整个恢复过程在一个 Dexie 事务内完成，任一步失败整体回滚。
 - **清除全部本地数据**（同一面板的「危险操作」区）是两步操作：先统计并展示将被删除的提交、分析历史、账号、题单、画像条数，确认后才执行。它清空 Dexie 的五张表，并调用 `clearConfig()` 清除 AI 配置密文，随后刷新提交统计与账号面板状态。注意它与「AI 配置」面板里的「清除 AI 配置」是两件事：后者只删 storage 里的密文，不影响 IndexedDB 中的任何数据。
 
-画像（`src/domain/profile.ts`）与题单（`src/domain/problem-list.ts`）目前只有数据模型、没有录入界面，对应 TODO 中的「用户画像 + 跟课题单录入」；备份包已按这两张表读写，录入界面落地后无需再改导出格式。
+画像与题单的录入界面已落地，备份包格式不变（仍是 `schemaVersion: 1`，字段白名单未改）：
+
+- 「用户画像」面板写 `profile` 单例表（主键固定 `local`，保存即覆盖同一条记录），三项都可留空；生成分析时画像现读现用，以「## 用户画像」小节注入 user content，未填写时整节省略并显式声明「本次未提供用户画像」。
+- 「题单」面板粘贴题号后**本地**解析（`src/domain/list-parse.ts`，零网络）：支持裸洛谷题号（`P1001`）与洛谷 / Codeforces 题目链接，同一题按 `platform + id` 去重，未识别的行原样列回。v1 不抓题目名，故题单内 `Problem.name` 一律为空串、`difficulty` 为 `null`，界面按题号显示（未命名题单显示为「P1001 等 7 题」）。
+- 题单完成度（`src/domain/list-progress.ts`）由本机提交记录现算：同平台同 id 才计一次尝试，该题存在 `AC` 即视为通过；提交记录只遍历一次。
 
 ## 当前边界
 
