@@ -32,16 +32,24 @@ function mockJsonResponse(body: unknown): Response {
   } as Response;
 }
 
+function mockPagedFetch(pages: unknown[]) {
+  return vi.spyOn(globalThis, "fetch").mockImplementation(
+    async (input) => {
+      const page = Number(new URL(String(input)).searchParams.get("page"));
+      return mockJsonResponse(pages[page - 1]);
+    },
+  );
+}
+
 afterEach(() => {
   vi.restoreAllMocks();
 });
 
 describe("fetchSubmissions page and collection validation", () => {
-  it("accepts a complete page and verifies the final unique ID count", async () => {
-    const response = mockJsonResponse(
-      envelope([record1, record2], 2, 20),
+  it("accepts a short page as the last page", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      mockJsonResponse(envelope([record1, record2], 2, 20)),
     );
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
 
     const submissions = await fetchSubmissions(851600, {
       baseUrl: "https://www.luogu.com.cn",
@@ -51,16 +59,11 @@ describe("fetchSubmissions page and collection validation", () => {
   });
 
   it("fetches every page and reports record progress", async () => {
-    const pages = [
+    const fetchMock = mockPagedFetch([
       envelope([record1, record2], 4, 2),
       envelope([record3, record4], 4, 2),
-    ];
-    const fetchMock = vi.spyOn(globalThis, "fetch").mockImplementation(
-      async (input) => {
-        const page = Number(new URL(String(input)).searchParams.get("page"));
-        return mockJsonResponse(pages[page - 1]);
-      },
-    );
+      envelope([], 4, 2),
+    ]);
     const onProgress = vi.fn();
 
     const submissions = await fetchSubmissions(851600, {
@@ -74,9 +77,50 @@ describe("fetchSubmissions page and collection validation", () => {
       record3.id,
       record4.id,
     ]);
-    expect(fetchMock).toHaveBeenCalledTimes(2);
     expect(onProgress).toHaveBeenNthCalledWith(1, { fetched: 2, total: 4 });
     expect(onProgress).toHaveBeenNthCalledWith(2, { fetched: 4, total: 4 });
+    // 末页恰好满页，必须再探一页空页才能确认到底；count 与页数同等对待，不参与终止
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+  });
+
+  it("keeps every row when count lags behind the list", async () => {
+    // 真实形态：count 是缓存计数器，实测 1955 对列表 1957。
+    // 旧实现按 ceil(count/perPage) 算终止页会提前停止，按 count 算末页行数会误报。
+    const fetchMock = mockPagedFetch([
+      envelope([record1, record2], 3, 2),
+      envelope([record3, record4], 3, 2),
+      envelope([], 3, 2),
+    ]);
+    const onProgress = vi.fn();
+
+    const submissions = await fetchSubmissions(851600, {
+      baseUrl: "https://www.luogu.com.cn",
+      onProgress,
+    });
+
+    expect(submissions.map((submission) => submission.submitId)).toStrictEqual([
+      record1.id,
+      record2.id,
+      record3.id,
+      record4.id,
+    ]);
+    expect(fetchMock).toHaveBeenCalledTimes(3);
+    // 进度分母跟不上实际条数时取已抓条数，避免 4/3 倒挂
+    expect(onProgress).toHaveBeenLastCalledWith({ fetched: 4, total: 4 });
+  });
+
+  it("tolerates count being refreshed while paging", async () => {
+    mockPagedFetch([
+      envelope([record1, record2], 4, 2),
+      envelope([record3, record4], 5, 2),
+      envelope([], 5, 2),
+    ]);
+
+    const submissions = await fetchSubmissions(851600, {
+      baseUrl: "https://www.luogu.com.cn",
+    });
+
+    expect(submissions).toHaveLength(4);
   });
 
   it("stops an incremental fetch at the known maximum ID", async () => {
@@ -116,29 +160,61 @@ describe("fetchSubmissions page and collection validation", () => {
     expect(fetchMock).toHaveBeenCalledTimes(1);
   });
 
-  it("rejects a page whose row count is smaller than the expected count", async () => {
-    const response = mockJsonResponse(
-      envelope([record1], 2, 20),
-    );
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
+  it("deduplicates rows that repeat across pages", async () => {
+    // 抓取期间有新提交插入会让 offset 整体后移，相邻页出现重复行；不得因此中断或重复落库
+    mockPagedFetch([
+      envelope([record1, record2], 4, 2),
+      envelope([record2, record3], 4, 2),
+      envelope([], 4, 2),
+    ]);
 
-    await expect(
-      fetchSubmissions(851600, {
-        baseUrl: "https://www.luogu.com.cn",
-      }),
-    ).rejects.toThrow("第 1 页记录数不正确：期望 2 条，实际 1 条");
+    const submissions = await fetchSubmissions(851600, {
+      baseUrl: "https://www.luogu.com.cn",
+    });
+
+    expect(submissions.map((submission) => submission.submitId)).toStrictEqual([
+      record1.id,
+      record2.id,
+      record3.id,
+    ]);
   });
 
-  it("rejects duplicate IDs when the full result count is reached", async () => {
-    const response = mockJsonResponse(
-      envelope([record1, record1], 2, 20),
+  it("stops when an out-of-range page repeats the previous page", async () => {
+    const fetchMock = mockPagedFetch([
+      envelope([record1, record2], 4, 2),
+      envelope([record1, record2], 4, 2),
+    ]);
+
+    const submissions = await fetchSubmissions(851600, {
+      baseUrl: "https://www.luogu.com.cn",
+    });
+
+    expect(submissions).toHaveLength(2);
+    expect(fetchMock).toHaveBeenCalledTimes(2);
+  });
+
+  it("rejects a page holding more rows than perPage", async () => {
+    vi.spyOn(globalThis, "fetch").mockResolvedValue(
+      mockJsonResponse(envelope([record1, record2, record3], 3, 2)),
     );
-    vi.spyOn(globalThis, "fetch").mockResolvedValue(response);
 
     await expect(
       fetchSubmissions(851600, {
         baseUrl: "https://www.luogu.com.cn",
       }),
-    ).rejects.toThrow("提交记录唯一 ID 数量不正确：期望 2 个，实际 1 个");
+    ).rejects.toThrow("第 1 页返回 3 条，超过 perPage 2");
+  });
+
+  it("rejects a perPage change between pages", async () => {
+    mockPagedFetch([
+      envelope([record1, record2], 4, 2),
+      envelope([record3, record4], 4, 3),
+    ]);
+
+    await expect(
+      fetchSubmissions(851600, {
+        baseUrl: "https://www.luogu.com.cn",
+      }),
+    ).rejects.toThrow("分页期间 perPage 发生变化");
   });
 });

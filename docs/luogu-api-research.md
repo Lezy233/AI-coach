@@ -1,8 +1,9 @@
 # 洛谷提交记录抓取 · 接口契约调研报告
 
 > 调研日期：2026-10-28
+> 修订日期：2026-12-01（`count` 语义修正，见 §4.4）
 > 调研方式：源码级调研（开源爬虫项目、社区维护 API 文档、洛谷前端类型定义）+ **登录态浏览器实测**（通过 Kimi WebBridge 驱动用户本机 Edge，在洛谷已登录页面内执行 fetch 验证）
-> 所有标注 `[实测]` 的结论均在 2026-10-28 于真实登录会话中验证通过。
+> 除 §4.4 与标注修订日期的段落外，所有标注 `[实测]` 的结论均在 2026-10-28 于真实登录会话中验证通过。
 
 ---
 
@@ -39,7 +40,7 @@
 
 操作序列（每一步均在 `https://www.luogu.com.cn` 页面上下文执行）：
 
-1. **打开记录列表页** → 页面正常渲染记录表格，确认处于登录状态（头像、登出入口可见）。页面共 1955 条 / 98 页。
+1. **打开记录列表页** → 页面正常渲染记录表格，确认处于登录状态（头像、登出入口可见）。页面显示 1955 条 / 98 页（该数字取自 `count` 缓存计数器，2026-12-01 复核时列表实际为 1957 条，见 §4.4）。
 2. **抓包寻找数据 XHR** → 网络面板中 `record/list` 只有文档请求本身，无 JSON XHR；DOM 中无 `_feInjection` 注入；页面通过 `fecdn.luogu.com.cn/columba` 微前端 iframe 内拉取数据。
 3. **探测三种数据触发方式**（核心一步，结果推翻文档假设）：
 
@@ -72,7 +73,7 @@
 | **必需请求头** | `x-lentille-request: content-only`（缺失则返回 HTML 空壳） |
 | 其他头 | 无。GET 无需 CSRF、无需 Referer、无需自定义 User-Agent |
 | 认证 | 需任意洛谷登录态；登录后可读取**任意 uid** 的记录 |
-| 分页 | `page` 从 1 开始；`perPage` 服务端固定 **20**；`totalPages = ceil(count / perPage)`（实测 1955 → 98 页 ✓）；翻页无重叠 |
+| 分页 | `page` 从 1 开始；`perPage` 服务端固定 **20**；`count` 为**定期刷新的缓存计数器**，不可当实时总数（见 §4.4）；翻页无重叠，真实终点以「空页 / 短页」判定 |
 | 过滤参数 | `status`、`language` 实测严格过滤；`pid`、`contestId`、`orderBy`（语义未验证） |
 | 错误形态 | 目标 uid 不存在 → HTTP 500 + `{instance, template:"error", status:500, data:{errorCode,errorType,errorMessage}, user, time}` |
 
@@ -93,6 +94,8 @@
 }
 ```
 
+> 上例 `count: 1955` 是缓存快照值，同一时刻列表实际条数可能多于此值（见 §4.4）。
+
 ### 4.2 字段要点（实测确认）
 
 - 信封顶层键：`instance / template / status / locale / data / user / time`（无 `theme` 键）；
@@ -110,6 +113,42 @@
 ```
 fetch('/record/list?user={uid}&page=1',{headers:{'x-lentille-request':'content-only'}}).then(r=>r.json()).then(j=>console.log(j.status,j.data.records.count,j.data.records.perPage,j.data.records.result[0]))
 ```
+
+### 4.4 `count` 的语义：定期刷新的缓存计数器（2026-12-01 修订）
+
+**结论：`count` 不是实时总数，不能作为「数据完整」或「已抓完」的判据；`records.result` 才是权威数据源。**
+
+观测证据（2026-12-01，同一登录会话内连续请求）：
+
+| 观测项 | 值 |
+|---|---|
+| `data.records.count` | 1955（多次请求保持不变） |
+| 列表实际可翻到的记录条数 | **1957** |
+| 差值 | ≥ 2，且方向为**偏低** |
+| 滞后持续时间 | 已超过数分钟，远超单次全量同步耗时 |
+
+机制推断（`[推断]`，与观测一致）：`count` 由后台任务周期性重算后写入缓存，列表接口直接读该缓存；新提交只写记录表、不即时更新计数器。因此偏差方向是偏低，且**不保证在一次抓取过程中收敛**。
+
+由此得到的四条硬约束：
+
+1. **不得**用 `count` 计算末页期望行数（`count - (page-1) × perPage`）。计数器偏低时末页实际行数多于期望值，按此校验必然误报为「记录数不正确」。
+2. **不得**用 `ceil(count / perPage)` 作为终止页码。计数器偏低会**提前停止**，尾部若干条记录被静默丢弃——这是四种误用中后果最严重的一种，且不报错。
+3. **不得**断言「去重后条数 === `count`」。该等式在计数器滞后的任意时刻都不成立。
+4. **不得**把「分页期间 `count` 变化」当错误。计数器会在同步途中被刷新，属正常行为；只有 `perPage` 变化才意味着分页语义改变。
+
+正确的终止条件（按判定顺序）：
+
+| 条件 | 含义 |
+|---|---|
+| `result.length === 0` | 越界页，列表已到底 |
+| `result.length < perPage` | 短页，即末页 |
+| 出现 `id ≤ 本地已知最大 id` | 增量抓取到达已知边界 |
+| 整页 `id` 均已出现过（`page ≥ 2`） | 服务端把越界页钳制回末页，防死循环 |
+
+补充两条推论：
+
+- **满页的末页会多花一次请求**：真实条数恰为 `perPage` 的整数倍时，末页不短，只能靠「空页」或「整页重复」收尾。这是换取正确性的必要代价。
+- **`count` 唯一正确的用途是进度展示**，且应取 `max(count, 已抓条数)`；否则计数器偏低时进度会出现 `1957 / 1955` 这类倒挂。
 
 ## 5. 枚举表
 
@@ -141,6 +180,8 @@ fetch('/record/list?user={uid}&page=1',{headers:{'x-lentille-request':'content-o
 ### 5.2 status 取值表
 
 列表层实测出现的值：`0 Waiting`、`1 Judging`（瞬态，查询时计数 0）、`2 CE`、`11 UKE`、`12 AC`、`14 Unaccepted`。**实测证据**：样本账号 1955 条记录的状态被 2/11/12/14 四类完整划分（35+11+800+1109=1955，与总数恰好相等）。
+
+> 2026-12-01 注：该等式中的四个分项同样取自缓存计数器，只能证明四类计数在计数器口径下自洽，不能证明列表层不存在第五类状态。列表层的权威结论是「抽样行中仅出现 2/11/12/14」；若要封闭枚举，须遍历列表并按 `status` 统计实际行数。
 
 | 值 | 含义 | shortName | 列表层实测 | 过滤参数实测 |
 |---|---|---|---|---|
@@ -180,7 +221,7 @@ fetch('/record/list?user={uid}&page=1',{headers:{'x-lentille-request':'content-o
 1. content script 注入 `www.luogu.com.cn` 页面后，相对路径 fetch 与页面同源，自动携带 Cookie [推断]；
 2. 自定义头 `x-lentille-request` 属「非简单请求」，会触发 CORS 预检——content script 的请求以页面源发出，同源预检必过；若改从 extension service worker 发送，则需 `host_permissions` 且依赖服务端 CORS 响应头（未验证），**故必须走 content script 方案** [推断]；
 3. manifest 仅需 `content_scripts.matches: ["https://www.luogu.com.cn/*"]`，无需 `host_permissions` [推断]；
-4. 增量抓取友好：倒序 + 本地最大 id 终止；错误处理注意 uid 不存在返回 **500 信封**而非 404 [实测]；
+4. 增量抓取友好：倒序 + 本地最大 id 终止；**`count` 不可用于终止或完整性校验**（见 §4.4）；错误处理注意 uid 不存在返回 **500 信封**而非 404 [实测]；
 5. 主要风险：登录态失效需识别（500 / 重定向 / 信封 `user` 为游客）；抓取节奏建议 ≥ 300ms/页。
 
 **待实测**：写一个最小 MV3 扩展（manifest_v3，仅 `content_scripts.matches`、无 `host_permissions`），在洛谷页面内向 service worker 回传 fetch 结果，验证注入、Cookie、自定义头预检三点推断。
@@ -190,12 +231,13 @@ fetch('/record/list?user={uid}&page=1',{headers:{'x-lentille-request':'content-o
 - `orderBy` 参数取值与排序语义（未验证）；
 - Waiting/Judging（0/1）记录的确切字段形态——需恰好抓到瞬态记录，`time/memory/score` 预期为 null；
 - `record/:id` 的 detail 结构与测试点级状态枚举（本次未展开，列表抓取用不到）；
-- 高频阈值未知（触发限流的具体 QPS）。
+- 高频阈值未知（触发限流的具体 QPS）；
+- **`count` 的刷新周期与触发条件未知**（2026-12-01 观测到滞后 > 数分钟、偏低 ≥ 2 条）；是否与访问量或定时任务相关，未测；也未知刚提交后计数器最长需要多久收敛。
 
 ## 9. 实验数据备忘（脱敏）
 
-- 样本账号提交总数 1955，perPage=20，共 98 页；
-- 状态分布：CE 35 / UKE 11 / AC 800 / Unaccepted 1109（合计 1955 ✓）；
+- 样本账号 `count` = 1955（缓存计数器），perPage=20；按 1955 推算的 98 页只是计数器的除法结果，不是真实页数（2026-12-01 同一账号列表实际 1957 条）；
+- 状态分布：CE 35 / UKE 11 / AC 800 / Unaccepted 1109（合计 1955，与当时的计数器值相等）；
 - `language=25`（PyPy 3）过滤命中 2 条；
 - 跨页验证：page1 与 page2 首条 id 不同且无交集。
 
