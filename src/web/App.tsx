@@ -9,6 +9,8 @@ import { ProblemListsPanel } from './ProblemListsPanel'
 import { ProfilePanel } from './ProfilePanel'
 import { BackupPanel } from './BackupPanel'
 import { AnalysisPanel } from './AnalysisPanel'
+import { KnowledgePanel } from './KnowledgePanel'
+import { PromptInspectorPanel } from './PromptInspectorPanel'
 import { SettingsPanel } from './SettingsPanel'
 
 function App() {
@@ -43,6 +45,10 @@ function App() {
         <BackupPanel onDataChanged={handleDataChanged} />
 
         <AnalysisPanel />
+
+        <KnowledgePanel />
+
+        <PromptInspectorPanel />
 
         <SettingsPanel />
       </SettingsProvider>

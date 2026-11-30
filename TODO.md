@@ -8,6 +8,6 @@
 - [ ] AnalysisPanel 优化
 	- 接入外部权威源实时更新 llm 底层数据引擎
 	- 测试连接时更新可选择模型
-- [ ] 题单数据包
-- [ ] 教练知识库
+- [x] 题单数据包（`docs/kb/packs/*.md`，见 `docs/kb/README.md`）
+- [x] 教练知识库（技巧条目 + 题单数据包，注入分析 prompt）
 - [ ] 添加响应导出字段: `language` `time` `memory` `sourceCodeLength`

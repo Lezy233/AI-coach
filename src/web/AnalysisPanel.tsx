@@ -7,6 +7,7 @@ import { computeStats } from '../domain/stats'
 import { requestAnalysis } from '../analysis/client'
 import { parseAnalysisResultJson } from '../analysis/parse'
 import { buildAnalysisMessages } from '../analysis/prompt'
+import { knowledgeBase } from '../kb'
 import { useSettings } from './hooks/useSettings'
 import { resolveBaseUrl } from './ai-providers'
 import { db, PROFILE_RECORD_ID } from './storage/db'
@@ -202,6 +203,7 @@ export function AnalysisPanel() {
           submissions,
           stats,
           profile: profileRecord ?? null,
+          kb: knowledgeBase,
           previousResult: previousLog?.result ?? null,
         }),
         { apiKey, model, baseUrl: resolveBaseUrl(settings), signal: controller.signal },

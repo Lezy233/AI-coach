@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { Submission } from '../domain/submission'
 import type { AIConfig } from './ai-providers'
 import { PROMPT_VERSION } from '../analysis/prompt'
+import { KB_VERSION } from '../kb'
 import { buildFingerprintPayload, computeAnalysisFingerprint } from './analysis-fingerprint'
 
 const config: AIConfig = {
@@ -119,6 +120,18 @@ describe('computeAnalysisFingerprint', () => {
 
 		expect(second).toBe(first)
 	})
+
+	it('知识库版本不同则指纹不同', async () => {
+		const submissions = [makeSubmission()]
+		const current = await computeAnalysisFingerprint({ submissions, config })
+		const staleKb = await computeAnalysisFingerprint({
+			submissions,
+			config,
+			kbVersion: '0000000000000000',
+		})
+
+		expect(current).not.toBe(staleKb)
+	})
 })
 
 describe('buildFingerprintPayload', () => {
@@ -130,6 +143,18 @@ describe('buildFingerprintPayload', () => {
 		const parsed = JSON.parse(payload) as { promptVersion: number }
 
 		expect(parsed.promptVersion).toBe(PROMPT_VERSION)
+		expect(parsed.promptVersion).toBe(3)
+	})
+
+	it('带上当前知识库版本，且与内置 KB_VERSION 一致', () => {
+		const payload = buildFingerprintPayload({
+			submissions: [makeSubmission()],
+			config,
+		})
+		const parsed = JSON.parse(payload) as { kbVersion: string }
+
+		expect(parsed.kbVersion).toBe(KB_VERSION)
+		expect(parsed.kbVersion).toMatch(/^[0-9a-f]{16}$/)
 	})
 
 	it('按平台与提交 ID 排序输出', () => {

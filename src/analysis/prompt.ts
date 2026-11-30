@@ -1,4 +1,5 @@
 import type { AnalysisResult } from '../domain/analysis';
+import type { KnowledgeBase } from '../domain/kb';
 import type { UserProfile } from '../domain/profile';
 import type { SubmissionStats } from '../domain/stats';
 import type { Submission } from '../domain/submission';
@@ -10,8 +11,12 @@ import type { ChatMessage } from './client';
  * 任何会影响模型输出的改动——修改 SYSTEM_PROMPT、
  * 调整 buildUserContent 的字段或结构——都必须手动 +1。
  * 该版本号会进入分析指纹，用来让旧的分析结果失效并触发重新生成。
+ *
+ * 变更记录：
+ * - v2：注入「用户画像」小节；
+ * - v3：注入「教练知识库」小节（技巧全量 + 题单映射），并补充知识库使用规则。
  */
-export const PROMPT_VERSION = 2;
+export const PROMPT_VERSION = 3;
 
 export type BuildAnalysisMessagesInput = {
 	submissions: readonly Submission[];
@@ -21,6 +26,11 @@ export type BuildAnalysisMessagesInput = {
 	 * 未填写时不注入「用户画像」小节，并在 user content 中显式说明，避免模型臆测。
 	 */
 	profile: UserProfile | null;
+	/**
+	 * 教练知识库；不接受 `null`——它是应用自带的常量数据，任何运行环境下都存在。
+	 * 知识库内容变化通过 `KB_VERSION` 反映在分析指纹上。
+	 */
+	kb: KnowledgeBase;
 	previousResult?: AnalysisResult | null;
 };
 
@@ -63,6 +73,8 @@ const SYSTEM_PROMPT = [
 	'- 不要编造输入中不存在的提交记录或题目；信息不足时给出更少但更可靠的建议。',
 	'- 如果提供了用户画像：称呼用户时使用 displayName（为空则用 "你"）；建议需结合 goal 与 notes 中声明的目标与约束。',
 	'- 画像信息不足时按通用教练口吻给出建议，不要编造画像中不存在的信息。',
+	'- 输入中的「教练知识库」是教练团队维护的参考知识：给建议时应优先利用其中的技巧与题单，引用时在 basis 中写明条目 id（形如 [tip-xxx]、[pack-xxx]）。',
+	'- 禁止编造知识库中不存在的技巧条目、题单或题号；知识库未覆盖的内容可以按通用教练知识作答，但不要伪装成知识库条目。',
 	'- category 的取值与 followUp 的填写规则保持不变，仍按上面的约定执行。',
 ].join('\n');
 
@@ -73,6 +85,10 @@ function formatProfileField(value: string): string {
 	const trimmed = value.trim();
 
 	return trimmed === '' ? PROFILE_EMPTY_FIELD : trimmed;
+}
+
+function formatTags(tags: readonly string[]): string {
+	return tags.length === 0 ? '（无）' : tags.join('、');
 }
 
 /**
@@ -96,15 +112,79 @@ function buildProfileSection(profile: UserProfile | null): string[] {
 	];
 }
 
+/**
+ * 知识库小节：技巧全量展开（title + body + tags），题单包只给
+ * name/description/tags/题数 与题目的 platform/id/topics 映射。
+ *
+ * 题目名与难度**不进** prompt：它们对「推荐哪类题」没有增量信息，却容易被模型
+ * 当成用户已有的做题历史，或在 basis 里编造难度依据。
+ */
+function buildKnowledgeBaseSection(kb: KnowledgeBase): string[] {
+	const lines: string[] = [
+		'## 教练知识库',
+		'以下条目由教练团队维护，id 用于引用；给建议时应优先复用其中的做法与题单。',
+		'',
+		`### 技巧（${kb.tips.length} 条）`,
+	];
+
+	if (kb.tips.length === 0) {
+		lines.push('（知识库暂未收录技巧条目）');
+	}
+
+	for (const tip of kb.tips) {
+		lines.push(
+			`- [${tip.id}] ${tip.title}`,
+			`  标签：${formatTags(tip.tags)}`,
+			...tip.body.split(/\r?\n/).map((line) => `  ${line}`),
+		);
+	}
+
+	lines.push('', `### 题单数据包（${kb.packs.length} 个）`);
+
+	if (kb.packs.length === 0) {
+		lines.push('（知识库暂未收录题单）');
+	}
+
+	for (const pack of kb.packs) {
+		lines.push(
+			`- [${pack.id}] ${pack.name}（${pack.problems.length} 题）`,
+			`  标签：${formatTags(pack.tags)}`,
+		);
+
+		if (pack.description.trim() !== '') {
+			lines.push(`  说明：${pack.description}`);
+		}
+
+		lines.push('  题目（平台/题号 · 知识点）：');
+
+		if (pack.problems.length === 0) {
+			lines.push('    （空题单）');
+		}
+
+		for (const problem of pack.problems) {
+			const topics = problem.topics.length === 0 ? '未标注' : problem.topics.join('、');
+
+			lines.push(`    - ${problem.platform}/${problem.id} · ${topics}`);
+		}
+	}
+
+	// 末尾留一个空行，让下一个「## 」小节与知识库内容分开
+	lines.push('');
+
+	return lines;
+}
+
 function buildUserContent(
 	submissions: readonly Submission[],
 	stats: SubmissionStats,
 	profile: UserProfile | null,
+	kb: KnowledgeBase,
 	hasPreviousResult: boolean,
 ): string {
 	const parts = [
 		// 画像放在统计数据之前：模型先建立「为谁、为什么练」的上下文，再看数字
 		...buildProfileSection(profile),
+		...buildKnowledgeBaseSection(kb),
 		'## 统计数据',
 		'```json',
 		JSON.stringify(stats, null, 2),
@@ -131,6 +211,7 @@ export function buildAnalysisMessages({
 	submissions,
 	stats,
 	profile,
+	kb,
 	previousResult,
 }: BuildAnalysisMessagesInput): ChatMessage[] {
 	const hasPreviousResult = previousResult !== undefined && previousResult !== null;
@@ -147,7 +228,7 @@ export function buildAnalysisMessages({
 
 	messages.push({
 		role: 'user',
-		content: buildUserContent(submissions, stats, profile, hasPreviousResult),
+		content: buildUserContent(submissions, stats, profile, kb, hasPreviousResult),
 	});
 
 	return messages;

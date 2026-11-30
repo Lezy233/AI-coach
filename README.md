@@ -44,6 +44,11 @@
 - 用户画像面板：`src/web/ProfilePanel.tsx`；题单面板：`src/web/ProblemListsPanel.tsx`
 - 题单粘贴解析 / 完成度纯函数：`src/domain/list-parse.ts`、`src/domain/list-progress.ts`
 - Prompt 组装：`src/analysis/prompt.ts`（`PROMPT_VERSION` 进分析指纹，改 prompt 必须 +1）
+- 教练知识库：`src/domain/kb.ts`（类型、守卫、内容版本哈希）、`src/domain/kb-markdown.ts`（技巧 / 题单文档解析）、`src/kb/index.ts`（静态装配与 `KB_VERSION`）
+- 知识库数据：`docs/kb/tips/*.md`（技巧，一篇一条）与 `docs/kb/packs/*.md`（题单包），均为 markdown 文档，格式见 `docs/kb/README.md`，构建时自动发现
+- 知识库正文渲染：`src/web/markdown-blocks.ts`（极简 markdown 块解析，零依赖）
+- 知识库面板：`src/web/KnowledgePanel.tsx`；Prompt 检查器：`src/web/PromptInspectorPanel.tsx`（渲染层折叠提交记录正文，见 `src/web/prompt-preview.ts`）
+- 分析指纹：`src/web/analysis-fingerprint.ts`（`promptVersion` + `kbVersion` + 提交快照 + 模型配置）
 - 厂商与模型清单：`src/web/ai-providers.ts`
 - 构建配置：`vite.config.ts`
 - 构建产物：`dist/`
