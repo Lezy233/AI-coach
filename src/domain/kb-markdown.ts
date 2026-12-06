@@ -12,7 +12,7 @@ import { parseKbPack, parseKbTip, type KbPack, type KbTip } from './kb';
  * # 技巧标题
  *
  * - id: tip-fast-io
- * - 标签: C++, 常数优化
+ * - tag: C++, 常数优化
  *
  * 正文，可含段落、列表与代码块，直到文件结尾。
  * ```
@@ -23,8 +23,8 @@ import { parseKbPack, parseKbTip, type KbPack, type KbTip } from './kb';
  * # 洛谷入门五题
  *
  * - id: pack-luogu-intro
- * - 描述: 一句话说明这个题单适合谁、练什么。
- * - 标签: 入门, 洛谷, 顺序结构
+ * - description: 一句话说明这个题单适合谁、练什么。
+ * - tag: 入门, 洛谷, 顺序结构
  *
  * ## 题目
  *
@@ -35,7 +35,7 @@ import { parseKbPack, parseKbTip, type KbPack, type KbTip } from './kb';
  *
  * 共同规则：
  * - 一级标题是条目标题，必须唯一且位于最前；
- * - `- 键: 值` 是元信息，`id` 与 `标签` 必填；
+ * - `- key: value` 是元信息，`id` 与 `tag` 必填；
  * - 多值字段用中英文逗号或顿号分隔。
  *
  * 题单额外要求：`## 题目` 下必须是一张表头固定的表格，难度留空即 `null`，
@@ -52,8 +52,8 @@ const SEPARATOR_CELL = /^:?-{3,}:?$/;
 const MULTI_VALUE_SEPARATOR = /[,，、]/;
 const KEY_VALUE_SEPARATOR = /[:：]/;
 
-const PACK_METADATA_KEYS = ['id', '描述', '标签'] as const;
-const TIP_METADATA_KEYS = ['id', '标签'] as const;
+const PACK_METADATA_KEYS = ['id', 'description', 'tag'] as const;
+const TIP_METADATA_KEYS = ['id', 'tag'] as const;
 const TABLE_COLUMNS = ['平台', '题号', '题目', '难度', '知识点'] as const;
 const PROBLEMS_SECTION = '题目';
 
@@ -202,10 +202,10 @@ function readTags(
 	source: string,
 	kind: DocumentKind,
 ): string[] {
-	const tags = splitValues(readMetadata(metadata, '标签', source, kind));
+	const tags = splitValues(readMetadata(metadata, 'tag', source, kind));
 
 	if (tags.length === 0) {
-		fail(kind, source, metadata.get('标签')?.line ?? 0, '元信息「标签」至少需要一个标签');
+		fail(kind, source, metadata.get('tag')?.line ?? 0, '元信息「tag」至少需要一个标签');
 	}
 
 	return tags;
@@ -373,7 +373,7 @@ export function parsePackMarkdown(markdown: string, source = '未命名文档'):
 		{
 			id: readMetadata(metadata, 'id', source, kind),
 			name,
-			description: metadata.get('描述')?.value ?? '',
+			description: metadata.get('description')?.value ?? '',
 			tags: readTags(metadata, source, kind),
 			problems,
 		},

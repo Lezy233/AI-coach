@@ -1,7 +1,7 @@
 # C++ 关同步放宽输入：cin.tie(nullptr) 与 sync_with_stdio(false)
 
 - id: tip-fast-io
-- 标签: C++, 常数优化, 输入输出
+- tag: C++, 常数优化, 输入输出
 
 在 `main` 开头写下面两行，可以同时去掉 C 与 C++ 的流同步开销、以及 `cin` 每次读取前 flush `cout` 的开销：
 
