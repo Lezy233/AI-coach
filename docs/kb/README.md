@@ -8,7 +8,9 @@
 docs/kb/
 ├── tips/                  # 技巧条目，一个 .md 一条，构建时自动发现
 │   ├── contest-reading.md
+│   ├── cpp-sugar.md
 │   ├── fast-io.md
+│   ├── python-sugar.md
 │   └── wa-checklist.md
 ├── packs/                 # 题单数据包，一个 .md 一个题单，构建时自动发现
 │   └── intro-luogu.md

@@ -4,8 +4,8 @@ import { isPlatform } from '../domain/platform';
 import { KB_VERSION, knowledgeBase } from './index';
 
 describe('内置知识库', () => {
-	it('种子数据通过守卫：3 条技巧 + 1 个 5 题入门包', () => {
-		expect(knowledgeBase.tips).toHaveLength(3);
+	it('种子数据通过守卫：5 条技巧 + 1 个 5 题入门包', () => {
+		expect(knowledgeBase.tips).toHaveLength(5);
 		expect(knowledgeBase.packs).toHaveLength(1);
 
 		const [introPack] = knowledgeBase.packs;
@@ -28,7 +28,9 @@ describe('内置知识库', () => {
 
 		expect(ids).toStrictEqual([
 			'tip-contest-reading',
+			'tip-cpp-sugar',
 			'tip-fast-io',
+			'tip-python-sugar',
 			'tip-wa-checklist',
 		]);
 
@@ -40,9 +42,14 @@ describe('内置知识库', () => {
 
 		const fastIo = knowledgeBase.tips.find((tip) => tip.id === 'tip-fast-io');
 
-		expect(fastIo?.title).toContain('关同步');
+		expect(fastIo?.title).toContain('IO');
 		expect(fastIo?.body).toContain('```cpp');
-		expect(fastIo?.body).toContain('ios::sync_with_stdio(false);');
+		expect(fastIo?.body).toContain('std::cin.tie(nullptr)->sync_with_stdio(false);');
+
+		const pythonSugar = knowledgeBase.tips.find((tip) => tip.id === 'tip-python-sugar');
+
+		expect(pythonSugar?.tags).toContain('PyPy');
+		expect(pythonSugar?.body).toContain('sys.stdin.buffer.read().split()');
 	});
 
 	it('题单由 docs/kb/packs 的 markdown 解析而来，列映射正确', () => {

@@ -33,7 +33,7 @@ describe('知识库面板', () => {
 		// 段落与围栏代码块都被渲染成对应元素，而不是原样吐出 markdown 源文本
 		expect(html).toContain('kb-paragraph')
 		expect(html).toContain('kb-code')
-		expect(html).toContain('ios::sync_with_stdio(false);')
+		expect(html).toContain('std::cin.tie(nullptr)-&gt;sync_with_stdio(false);')
 		expect(html).not.toContain('```')
 	})
 })
