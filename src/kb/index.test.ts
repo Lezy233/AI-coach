@@ -4,11 +4,15 @@ import { isPlatform } from '../domain/platform';
 import { KB_VERSION, knowledgeBase } from './index';
 
 describe('内置知识库', () => {
-	it('种子数据通过守卫：5 条技巧 + 1 个 5 题入门包', () => {
+	it('种子数据通过守卫：5 条技巧 + 1 个 5 题入门包 + 10 个《算法竞赛》题单', () => {
 		expect(knowledgeBase.tips).toHaveLength(5);
-		expect(knowledgeBase.packs).toHaveLength(1);
+		expect(knowledgeBase.packs).toHaveLength(11);
 
-		const [introPack] = knowledgeBase.packs;
+		const introPack = knowledgeBase.packs.find((pack) => pack.id === 'pack-luogu-intro');
+
+		if (introPack === undefined) {
+			throw new Error('缺少 pack-luogu-intro');
+		}
 
 		expect(introPack.id).toBe('pack-luogu-intro');
 		expect(introPack.name).toBe('洛谷入门五题');
@@ -53,7 +57,12 @@ describe('内置知识库', () => {
 	});
 
 	it('题单由 docs/kb/packs 的 markdown 解析而来，列映射正确', () => {
-		const [introPack] = knowledgeBase.packs;
+		const introPack = knowledgeBase.packs.find((pack) => pack.id === 'pack-luogu-intro');
+
+		if (introPack === undefined) {
+			throw new Error('缺少 pack-luogu-intro');
+		}
+
 		const first = introPack.problems[0];
 
 		expect(first).toStrictEqual({
@@ -63,6 +72,43 @@ describe('内置知识库', () => {
 			difficulty: 1,
 			topics: ['顺序结构', '输入输出'],
 		});
+	});
+
+	it('罗勇军《算法竞赛》题单按章分包，题目全部来自洛谷且知识点非空', () => {
+		const bookPacks = knowledgeBase.packs.filter((pack) => pack.id.startsWith('pack-luogu-lyj-'));
+
+		expect(bookPacks.map((pack) => pack.id)).toStrictEqual([
+			'pack-luogu-lyj-01-basic-ds',
+			'pack-luogu-lyj-02-basic-algo',
+			'pack-luogu-lyj-03-search',
+			'pack-luogu-lyj-04-advanced-ds',
+			'pack-luogu-lyj-05-dp',
+			'pack-luogu-lyj-06-number-theory',
+			'pack-luogu-lyj-07-combinatorics',
+			'pack-luogu-lyj-08-geometry',
+			'pack-luogu-lyj-09-string',
+			'pack-luogu-lyj-10-graph',
+		]);
+
+		let total = 0;
+
+		for (const pack of bookPacks) {
+			expect(pack.description).not.toBe('');
+			expect(pack.tags).toContain('罗勇军');
+
+			// 知识点为空会让教练无法按薄弱点匹配题单，因此每条题都必须有
+			for (const problem of pack.problems) {
+				expect(problem.platform).toBe('Luogu');
+				expect(problem.id).not.toBe('');
+				expect(problem.name).not.toBe('');
+				expect(problem.difficulty).not.toBeNull();
+				expect(problem.topics.length).toBeGreaterThan(0);
+			}
+
+			total += pack.problems.length;
+		}
+
+		expect(total).toBe(696);
 	});
 
 	it('KB_VERSION 是模块加载时算好的定长哈希', () => {

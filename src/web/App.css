@@ -1533,6 +1533,15 @@ a.analysis-problem:focus-visible {
   line-height: 1.7;
 }
 
+/* 题单摘要：难度分布与知识点构成，由题目表派生，和 prompt 注入的是同一份数据 */
+.kb-pack-summary {
+  margin: 0;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.7;
+  opacity: 0.85;
+}
+
 .kb-problems {
   display: grid;
   gap: 6px;

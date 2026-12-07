@@ -20,6 +20,9 @@ describe('知识库面板', () => {
 		expect(html).toContain(firstTip.title)
 		expect(html).toContain(firstPack.name)
 		expect(html).toContain(`${firstPack.problems.length} 题`)
+		// 题单摘要与 prompt 注入的是同一份派生数据，面板上也要能看到
+		expect(html).toContain('难度中位')
+		expect(html).toContain('知识点：')
 		// 只读：没有输入框、没有可编辑区域
 		expect(html).not.toContain('<input')
 		expect(html).not.toContain('<textarea')

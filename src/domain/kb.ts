@@ -1,4 +1,5 @@
-import { isPlatform } from './platform';
+import { isPlatform, type Platform } from './platform';
+import { countDifficultyLevels, difficultyQuantile, type DifficultyLevelCount } from './difficulty';
 import type { Problem } from './problem';
 
 /**
@@ -273,3 +274,77 @@ function fnv1a64(input: string): string {
 export function computeKbVersion(knowledgeBase: KnowledgeBase): string {
 	return fnv1a64(canonicalize(knowledgeBase));
 }
+
+export type PackDifficultySummary = {
+	/** 难度口径所属平台：只有同平台题目的难度才能放在一起算 */
+	platform: Platform;
+	levels: DifficultyLevelCount[];
+	total: number;
+	min: number;
+	max: number;
+	p25: number;
+	median: number;
+	p75: number;
+};
+
+export type KbPackSummary = {
+	/** 无难度数据或平台混杂时为 `null`——不同平台难度不可混算 */
+	difficulty: PackDifficultySummary | null;
+	/** 知识点及题数，按题数降序、名称升序 */
+	topics: { name: string; count: number }[];
+};
+
+/**
+ * 题单摘要：从题目表**派生**，不写进 markdown。
+ *
+ * 手写「以绿题为主」这类描述会随后续换题漂移，也无法测试；派生值永远与表格一致，
+ * 且文档格式、解析器与 `KB_VERSION` 都不受影响（摘要不参与内容哈希）。
+ *
+ * 只说难度分布与知识点构成，不给「这套题适合什么段位」的判断——
+ * 段位换算依赖平台口径，应由 prompt 侧与用户自己的 AC 难度分布对照得出。
+ */
+export function summarizePack(pack: KbPack, topicLimit = 8): KbPackSummary {
+	const rated: { platform: Platform; difficulty: number }[] = [];
+
+	for (const problem of pack.problems) {
+		if (problem.difficulty !== null) {
+			rated.push({ platform: problem.platform, difficulty: problem.difficulty });
+		}
+	}
+
+	const platforms = new Set(rated.map((item) => item.platform));
+	const levels = countDifficultyLevels(rated.map((item) => item.difficulty));
+
+	const difficulty: PackDifficultySummary | null = rated.length === 0 || platforms.size !== 1
+		? null
+		: {
+			platform: rated[0].platform,
+			levels,
+			total: rated.length,
+			min: levels[0].level,
+			max: levels[levels.length - 1].level,
+			p25: difficultyQuantile(levels, 0.25),
+			median: difficultyQuantile(levels, 0.5),
+			p75: difficultyQuantile(levels, 0.75),
+		};
+
+	const topicCounts = new Map<string, number>();
+
+	for (const problem of pack.problems) {
+		for (const topic of problem.topics) {
+			topicCounts.set(topic, (topicCounts.get(topic) ?? 0) + 1);
+		}
+	}
+
+	const topics = [...topicCounts.entries()]
+		.map(([name, count]) => ({ name, count }))
+		// 题数相同时按名称定序，保证同一份知识库每次渲染顺序一致
+		.sort((left, right) => (
+			right.count - left.count
+			|| (left.name < right.name ? -1 : left.name > right.name ? 1 : 0)
+		))
+		.slice(0, topicLimit);
+
+	return { difficulty, topics };
+}
+

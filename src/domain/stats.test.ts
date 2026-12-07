@@ -62,6 +62,7 @@ describe("computeStats", () => {
         NAC: 0,
       },
       byDay: {},
+      acceptedByDifficulty: [],
     });
   });
 
@@ -92,7 +93,55 @@ describe("computeStats", () => {
       byDay: {
         "2025-01-01": 5,
       },
+      acceptedByDifficulty: [],
     });
+  });
+
+  it("按题目去重统计 AC 难度分布，并按平台分开", () => {
+    const submissions = [
+      makeSubmission({
+        submitId: 1,
+        submitStatus: "AC",
+        problem: { platform: "Luogu", id: "P1001", name: "A", difficulty: 1 },
+      }),
+      makeSubmission({
+        submitId: 2,
+        submitStatus: "AC",
+        problem: { platform: "Luogu", id: "P1001", name: "A", difficulty: 1 },
+      }),
+      makeSubmission({
+        submitId: 3,
+        submitStatus: "AC",
+        problem: { platform: "Luogu", id: "P1002", name: "B", difficulty: 3 },
+      }),
+      makeSubmission({
+        submitId: 4,
+        submitStatus: "AC",
+        problem: { platform: "Codeforces", id: "1A", name: "C", difficulty: 1400 },
+      }),
+      makeSubmission({
+        submitId: 5,
+        submitStatus: "WA",
+        problem: { platform: "Luogu", id: "P1003", name: "D", difficulty: 5 },
+      }),
+    ];
+
+    expect(computeStats(submissions).acceptedByDifficulty).toStrictEqual([
+      { platform: "Codeforces", byDifficulty: { "1400": 1 } },
+      { platform: "Luogu", byDifficulty: { "1": 1, "3": 1 } },
+    ]);
+  });
+
+  it("难度为 null 的 AC 题不进入难度分布", () => {
+    const submissions = [
+      makeSubmission({
+        submitId: 1,
+        submitStatus: "AC",
+        problem: { platform: "QOJ", id: "100", name: "X", difficulty: null },
+      }),
+    ];
+
+    expect(computeStats(submissions).acceptedByDifficulty).toStrictEqual([]);
   });
 
   it("按本地日期分组提交数", () => {

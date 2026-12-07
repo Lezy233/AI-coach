@@ -143,7 +143,7 @@ describe('buildFingerprintPayload', () => {
 		const parsed = JSON.parse(payload) as { promptVersion: number }
 
 		expect(parsed.promptVersion).toBe(PROMPT_VERSION)
-		expect(parsed.promptVersion).toBe(3)
+		expect(parsed.promptVersion).toBe(4)
 	})
 
 	it('带上当前知识库版本，且与内置 KB_VERSION 一致', () => {

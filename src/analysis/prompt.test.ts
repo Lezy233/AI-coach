@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { computeStats } from '../domain/stats';
-import type { KnowledgeBase } from '../domain/kb';
+import { summarizePack, type KnowledgeBase } from '../domain/kb';
 import type { Submission } from '../domain/submission';
 import type { AnalysisResult } from '../domain/analysis';
 import type { UserProfile } from '../domain/profile';
@@ -70,6 +70,25 @@ function sliceSection(content: string, start: string, end: string): string {
 	expect(endIndex).toBeGreaterThan(startIndex);
 
 	return content.slice(startIndex, endIndex);
+}
+
+/** 默认夹具下的题单小节 */
+function packSectionOf(): string {
+	const messages = buildAnalysisMessages({
+		submissions,
+		stats,
+		profile: null,
+		kb: knowledgeBase,
+	});
+
+	return sliceSection(messages[1].content, '### 题单数据包', '## 统计数据');
+}
+
+/** 从「已按你的 AC 难度分布展开 N 个题单」那一行读出被展开的题单 id */
+function expandedPackIds(packSection: string): string[] {
+	const line = packSection.split('\n').find((item) => item.includes('个题单的题目清单'));
+
+	return line === undefined ? [] : [...line.matchAll(/pack-[a-z0-9-]+/g)].map((match) => match[0]);
 }
 
 describe('buildAnalysisMessages', () => {
@@ -178,8 +197,8 @@ describe('buildAnalysisMessages', () => {
 		expect(messages[1].content).toContain('（未填写）');
 	});
 
-	it('PROMPT_VERSION 已随知识库注入升到 3', () => {
-		expect(PROMPT_VERSION).toBe(3);
+	it('PROMPT_VERSION 已随题单注入策略调整升到 4', () => {
+		expect(PROMPT_VERSION).toBe(4);
 	});
 });
 
@@ -225,54 +244,91 @@ describe('教练知识库注入', () => {
 		}
 	});
 
-	it('题单包注入 name/description/题数与 platform/id/topics 映射', () => {
-		const messages = buildAnalysisMessages({
-			submissions,
-			stats,
-			profile: null,
-			kb: knowledgeBase,
-		});
-		const packSection = sliceSection(
-			messages[1].content,
-			'### 题单数据包',
-			'## 统计数据',
-		);
+	it('题单包注入标题、题数、说明与派生摘要', () => {
+		const packSection = packSectionOf();
 
 		for (const pack of knowledgeBase.packs) {
+			const summary = summarizePack(pack);
+
 			expect(packSection).toContain(`[${pack.id}] ${pack.name}（${pack.problems.length} 题）`);
 			expect(packSection).toContain(pack.description);
 
-			for (const problem of pack.problems) {
-				expect(packSection).toContain(`${problem.platform}/${problem.id}`);
+			if (summary.difficulty !== null) {
+				expect(packSection).toContain(
+					`中位 ${summary.difficulty.median}，四分位 ${summary.difficulty.p25}–${summary.difficulty.p75}`,
+				);
+			}
 
-				for (const topic of problem.topics) {
-					expect(packSection).toContain(topic);
-				}
+			for (const topic of summary.topics) {
+				expect(packSection).toContain(`${topic.name} ${topic.count}`);
 			}
 		}
 	});
 
-	it('题单包小节不出现题目名与难度字段', () => {
-		const messages = buildAnalysisMessages({
-			submissions,
-			stats,
-			profile: null,
-			kb: knowledgeBase,
-		});
-		const kbSection = sliceSection(
-			messages[1].content,
-			'## 教练知识库',
-			'## 统计数据',
-		);
+	it('题单按难度带展开：最多 3 个，其余只留摘要', () => {
+		const packSection = packSectionOf();
+		const expandedIds = expandedPackIds(packSection);
+
+		expect(expandedIds.length).toBeGreaterThan(0);
+		expect(expandedIds.length).toBeLessThanOrEqual(3);
+
+		const expandedPacks = knowledgeBase.packs.filter((pack) => expandedIds.includes(pack.id));
+		const expandedProblems = expandedPacks.flatMap((pack) => pack.problems);
+
+		// 展开的题单必须落在用户 AC 难度中位（夹具里唯一 AC 的是 P1002，难度 2）的 ±1 内
+		for (const pack of expandedPacks) {
+			const difficulty = summarizePack(pack).difficulty;
+
+			expect(difficulty).not.toBeNull();
+			expect(Math.abs((difficulty?.median ?? 0) - 2)).toBeLessThanOrEqual(1);
+		}
+
+		const problemLines = packSection.split('\n').filter((line) => /^\s+- \S+\/\S+ · /.test(line));
+
+		expect(problemLines).toHaveLength(expandedProblems.length);
+
+		// 未展开题单的题号不得出现；同一道题若已在展开包里出现，则不重复断言
+		const expandedKeys = new Set(expandedProblems.map((problem) => `${problem.platform}/${problem.id}`));
 
 		for (const pack of knowledgeBase.packs) {
+			if (expandedIds.includes(pack.id)) {
+				continue;
+			}
+
 			for (const problem of pack.problems) {
-				expect(problem.name.length).toBeGreaterThan(0);
-				expect(kbSection).not.toContain(problem.name);
+				if (expandedKeys.has(`${problem.platform}/${problem.id}`)) {
+					continue;
+				}
+
+				expect(packSection).not.toContain(`- ${problem.platform}/${problem.id} · `);
+			}
+		}
+	});
+
+	it('展开的题单逐题行只注入平台/题号与知识点，题目名与难度不出现', () => {
+		const packSection = packSectionOf();
+		const expandedIds = expandedPackIds(packSection);
+		const lines = new Set(packSection.split('\n').map((line) => line.trim()));
+
+		for (const pack of knowledgeBase.packs) {
+			if (!expandedIds.includes(pack.id)) {
+				continue;
+			}
+
+			for (const problem of pack.problems) {
+				const topics = problem.topics.length === 0 ? '未标注' : problem.topics.join('、');
+
+				// 题目名可能恰好等于某个知识点，因此按逐题行整行匹配，而不是全文子串匹配
+				expect(lines.has(`- ${problem.platform}/${problem.id} · ${topics}`)).toBe(true);
 			}
 		}
 
-		expect(kbSection).not.toContain('difficulty');
+		expect(packSection).not.toContain('difficulty');
+	});
+
+	it('题单小节不随题单总量线性膨胀', () => {
+		// 全量注入 696 道题约 34.8k 字符；摘要 + 3 个包展开应显著更小
+		expect(packSectionOf().length).toBeLessThan(9000);
 	});
 
 	it('空知识库仍保留小节并给出占位说明', () => {

@@ -1,5 +1,5 @@
 import { useId, useState } from 'react'
-import type { KbPack, KbPackProblem, KbTip } from '../domain/kb'
+import { summarizePack, type KbPack, type KbPackProblem, type KbTip } from '../domain/kb'
 import { KB_VERSION, knowledgeBase } from '../kb'
 import { getProblemUrl } from './analysis-log'
 import { parseInlineSpans, parseMarkdownBlocks } from './markdown-blocks'
@@ -132,6 +132,7 @@ function PackProblemRow({ problem }: { problem: KbPackProblem }) {
 function PackCard({ pack }: { pack: KbPack }) {
   const detailId = useId()
   const [expanded, setExpanded] = useState(false)
+  const summary = summarizePack(pack)
 
   return (
     <li className="kb-card">
@@ -150,6 +151,16 @@ function PackCard({ pack }: { pack: KbPack }) {
         <p className="kb-description">
           {pack.description === '' ? '（无描述）' : pack.description}
         </p>
+        {summary.difficulty !== null && (
+          <p className="kb-pack-summary">
+            {`难度中位 ${summary.difficulty.median}（四分位 ${summary.difficulty.p25}–${summary.difficulty.p75}，跨度 ${summary.difficulty.min}–${summary.difficulty.max}，${summary.difficulty.platform} 刻度）`}
+          </p>
+        )}
+        {summary.topics.length > 0 && (
+          <p className="kb-pack-summary">
+            {`知识点：${summary.topics.map((topic) => `${topic.name} ${topic.count}`).join('、')}`}
+          </p>
+        )}
         <TagList tags={pack.tags} />
         <ul className="kb-problems">
           {pack.problems.map((problem) => (
@@ -175,7 +186,7 @@ export function KnowledgePanel() {
       <h2 id={titleId}>教练知识库</h2>
 
       <p className="kb-note">
-        随应用分发的只读知识。分析时技巧全文进入 prompt，题单只注入题号与知识点——题目名与难度不入 prompt，避免模型把它们当成你的做题历史。
+        随应用分发的只读知识。分析时技巧全文进入 prompt；题单只注入摘要（难度分布与知识点构成），并按你的 AC 难度带展开最多 3 个题单的题目清单——题目名与逐题难度不入 prompt。
       </p>
 
       <p className="kb-meta">
