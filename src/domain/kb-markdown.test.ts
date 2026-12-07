@@ -1,17 +1,17 @@
 import { describe, expect, it } from 'vitest';
 import { parsePackMarkdown, parseTipMarkdown } from './kb-markdown';
 
-const VALID_DOC = `# 洛谷入门五题
+const VALID_DOC = `# 演示题单
 
-- id: pack-luogu-intro
-- description: 面向刚开始刷题的顺序结构与循环练习。
-- tag: 入门, 洛谷
+- id: pack-demo
+- description: 用于验证字段映射的样例题单。
+- tag: 演示, 洛谷
 
 ## 题目
 
 | 平台 | 题号 | 题目 | 难度 | 知识点 |
 | --- | --- | --- | --- | --- |
-| Luogu | P1001 | A+B Problem | 1 | 顺序结构, 输入输出 |
+| Luogu | P1996 | 约瑟夫问题 | 2 | 模拟, 队列 |
 | Codeforces | 1234B |  |  |  |
 `;
 
@@ -20,17 +20,17 @@ describe('parsePackMarkdown', () => {
 		const pack = parsePackMarkdown(VALID_DOC, 'docs/kb/packs/x.md');
 
 		expect(pack).toStrictEqual({
-			id: 'pack-luogu-intro',
-			name: '洛谷入门五题',
-			description: '面向刚开始刷题的顺序结构与循环练习。',
-			tags: ['入门', '洛谷'],
+			id: 'pack-demo',
+			name: '演示题单',
+			description: '用于验证字段映射的样例题单。',
+			tags: ['演示', '洛谷'],
 			problems: [
 				{
 					platform: 'Luogu',
-					id: 'P1001',
-					name: 'A+B Problem',
-					difficulty: 1,
-					topics: ['顺序结构', '输入输出'],
+					id: 'P1996',
+					name: '约瑟夫问题',
+					difficulty: 2,
+					topics: ['模拟', '队列'],
 				},
 				{
 					platform: 'Codeforces',

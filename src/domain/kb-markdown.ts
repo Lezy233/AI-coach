@@ -20,17 +20,17 @@ import { parseKbPack, parseKbTip, type KbPack, type KbTip } from './kb';
  * 题单文档（`docs/kb/packs/*.md`）：
  *
  * ```md
- * # 洛谷入门五题
+ * # 演示题单
  *
- * - id: pack-luogu-intro
+ * - id: pack-demo
  * - description: 一句话说明这个题单适合谁、练什么。
- * - tag: 入门, 洛谷, 顺序结构
+ * - tag: 洛谷, 队列
  *
  * ## 题目
  *
  * | 平台 | 题号 | 题目 | 难度 | 知识点 |
  * | --- | --- | --- | --- | --- |
- * | Luogu | P1001 | A+B Problem | 1 | 顺序结构, 输入输出 |
+ * | Luogu | P1996 | 约瑟夫问题 | 2 | 模拟, 队列 |
  * ```
  *
  * 共同规则：

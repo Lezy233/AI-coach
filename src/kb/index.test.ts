@@ -4,26 +4,25 @@ import { isPlatform } from '../domain/platform';
 import { KB_VERSION, knowledgeBase } from './index';
 
 describe('内置知识库', () => {
-	it('种子数据通过守卫：5 条技巧 + 1 个 5 题入门包 + 10 个《算法竞赛》题单', () => {
+	it('种子数据通过守卫：5 条技巧 + 10 个《算法竞赛》题单', () => {
 		expect(knowledgeBase.tips).toHaveLength(5);
-		expect(knowledgeBase.packs).toHaveLength(11);
+		expect(knowledgeBase.packs).toHaveLength(10);
 
-		const introPack = knowledgeBase.packs.find((pack) => pack.id === 'pack-luogu-intro');
+		// 题单按 id 匹配，重复会让注入 prompt 时取到不确定的一条
+		const ids = knowledgeBase.packs.map((pack) => pack.id);
 
-		if (introPack === undefined) {
-			throw new Error('缺少 pack-luogu-intro');
-		}
+		expect(new Set(ids).size).toBe(ids.length);
 
-		expect(introPack.id).toBe('pack-luogu-intro');
-		expect(introPack.name).toBe('洛谷入门五题');
-		expect(introPack.description).not.toBe('');
-		expect(introPack.tags).toContain('入门');
-		expect(introPack.problems).toHaveLength(5);
+		for (const pack of knowledgeBase.packs) {
+			expect(pack.description).not.toBe('');
+			expect(pack.tags.length).toBeGreaterThan(0);
+			expect(pack.problems.length).toBeGreaterThan(0);
 
-		for (const problem of introPack.problems) {
-			expect(isPlatform(problem.platform)).toBe(true);
-			expect(problem.id).not.toBe('');
-			expect(problem.topics.length).toBeGreaterThan(0);
+			for (const problem of pack.problems) {
+				expect(isPlatform(problem.platform)).toBe(true);
+				expect(problem.id).not.toBe('');
+				expect(problem.topics.length).toBeGreaterThan(0);
+			}
 		}
 	});
 
@@ -57,20 +56,22 @@ describe('内置知识库', () => {
 	});
 
 	it('题单由 docs/kb/packs 的 markdown 解析而来，列映射正确', () => {
-		const introPack = knowledgeBase.packs.find((pack) => pack.id === 'pack-luogu-intro');
+		const basicDs = knowledgeBase.packs.find((pack) => pack.id === 'pack-luogu-lyj-01-basic-ds');
 
-		if (introPack === undefined) {
-			throw new Error('缺少 pack-luogu-intro');
+		if (basicDs === undefined) {
+			throw new Error('缺少 pack-luogu-lyj-01-basic-ds');
 		}
 
-		const first = introPack.problems[0];
+		expect(basicDs.name).toBe('基础数据结构 - 罗勇军《算法竞赛》');
+
+		const first = basicDs.problems[0];
 
 		expect(first).toStrictEqual({
 			platform: 'Luogu',
-			id: 'P1001',
-			name: 'A+B Problem',
-			difficulty: 1,
-			topics: ['顺序结构', '输入输出'],
+			id: 'P1996',
+			name: '约瑟夫问题',
+			difficulty: 2,
+			topics: ['模拟', '树状数组', '队列', '链表'],
 		});
 	});
 
