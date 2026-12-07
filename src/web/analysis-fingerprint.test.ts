@@ -98,8 +98,27 @@ describe('computeAnalysisFingerprint', () => {
 
 		for (const changed of [
 			{ ...config, model: 'deepseek-reasoner' },
-			{ ...config, providerId: 'zhipu' as const, model: 'glm-4-flash' },
+			{ ...config, providerId: 'zhipu', model: 'glm-4-flash' },
 			{ ...config, baseUrl: 'https://proxy.example.com' },
+		]) {
+			const next = await computeAnalysisFingerprint({
+				submissions: [makeSubmission()],
+				config: changed,
+			})
+			expect(next).not.toBe(base)
+		}
+	})
+
+	it('思考档位、输出上限档位与注入预算档位变化会改变指纹', async () => {
+		const base = await computeAnalysisFingerprint({
+			submissions: [makeSubmission()],
+			config,
+		})
+
+		for (const changed of [
+			{ ...config, reasoningEffort: 'high' },
+			{ ...config, maxTokensTier: 'balanced' as const },
+			{ ...config, contextBudgetTier: 'full' as const },
 		]) {
 			const next = await computeAnalysisFingerprint({
 				submissions: [makeSubmission()],

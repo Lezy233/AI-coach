@@ -12,6 +12,16 @@ export type AnalysisClientOptions = {
 	signal?: AbortSignal;
 	temperature?: number;
 	maxTokens?: number;
+	/**
+	 * 追加到请求体的厂商特定字段（思考档位等），在其它字段之后合并。
+	 * 未设置时不追加任何内容，请求体与改动前完全一致。
+	 */
+	extraBody?: Record<string, unknown>;
+	/**
+	 * 是否要求 JSON 输出。目录标注该模型不支持结构化输出时应传 `false`，
+	 * 否则厂商会直接 400。默认 `true`。
+	 */
+	jsonMode?: boolean;
 };
 
 export const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
@@ -105,8 +115,11 @@ export async function requestAnalysis(
 		model: options.model,
 		messages,
 		stream: false,
-		response_format: { type: 'json_object' },
 	};
+
+	if (options.jsonMode !== false) {
+		requestBody.response_format = { type: 'json_object' };
+	}
 
 	if (options.temperature !== undefined) {
 		requestBody.temperature = options.temperature;
@@ -114,6 +127,11 @@ export async function requestAnalysis(
 
 	if (options.maxTokens !== undefined) {
 		requestBody.max_tokens = options.maxTokens;
+	}
+
+	// 放最后：厂商特定字段应当能覆盖上面的通用字段
+	if (options.extraBody !== undefined) {
+		Object.assign(requestBody, options.extraBody);
 	}
 
 	const endpoint = buildChatCompletionsUrl(

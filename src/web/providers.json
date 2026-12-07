@@ -1,0 +1,47 @@
+[
+	{
+		"id": "deepseek",
+		"name": "DeepSeek",
+		"baseUrl": "https://api.deepseek.com",
+		"catalogId": "deepseek"
+	},
+	{
+		"id": "zhipu",
+		"name": "智谱 GLM",
+		"baseUrl": "https://open.bigmodel.cn/api/paas/v4",
+		"catalogId": "zhipuai",
+		"note": "智谱的对话接口不接受浏览器跨域请求，直连时测试连接与获取模型列表可用，但生成分析会失败；需要把 Base URL 指向自建代理。"
+	},
+	{
+		"id": "moonshot",
+		"name": "Moonshot Kimi",
+		"baseUrl": "https://api.moonshot.cn/v1",
+		"catalogId": "moonshotai-cn"
+	},
+	{
+		"id": "dashscope",
+		"name": "阿里百炼",
+		"baseUrl": "https://dashscope.aliyuncs.com/compatible-mode/v1",
+		"catalogId": "alibaba-cn"
+	},
+	{
+		"id": "minimax",
+		"name": "MiniMax",
+		"baseUrl": "https://api.minimaxi.com/v1",
+		"catalogId": "minimax-cn",
+		"note": "国内 Key 必须配国内域名（api.minimaxi.com），国际 Key 用 api.minimax.io，两者账号体系独立。该服务商的对话接口用 max_completion_tokens 而非 max_tokens，因此「输出上限」建议保持「跟随厂商默认」。"
+	},
+	{
+		"id": "siliconflow",
+		"name": "SiliconFlow",
+		"baseUrl": "https://api.siliconflow.cn/v1",
+		"catalogId": "siliconflow-cn"
+	},
+	{
+		"id": "openrouter",
+		"name": "OpenRouter",
+		"baseUrl": "https://openrouter.ai/api/v1",
+		"catalogId": "openrouter",
+		"note": "模型 ID 为 vendor/model 形式，一个 Key 可访问多家厂商的模型；目录里的规格按 OpenRouter 收录的版本标注，与厂商官方口径可能不同。"
+	}
+]

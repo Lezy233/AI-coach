@@ -1131,6 +1131,71 @@ a.analysis-problem:focus-visible {
   font-family: var(--mono);
 }
 
+.settings-tiers {
+  margin: 0;
+  padding: 0;
+  border: 0;
+  min-width: 0;
+}
+
+.settings-tiers legend {
+  padding: 0;
+  color: var(--text-h);
+  font-size: 14px;
+  font-weight: 500;
+}
+
+.settings-tier-list {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(132px, 1fr));
+  gap: 8px;
+}
+
+.settings-field .settings-tier {
+  display: grid;
+  grid-template-columns: auto 1fr;
+  align-items: baseline;
+  gap: 2px 8px;
+  padding: 8px 10px;
+  border: 1px solid var(--border);
+  border-radius: 8px;
+  background: var(--bg);
+  color: var(--text-h);
+  font-size: 14px;
+  font-weight: 400;
+  cursor: pointer;
+}
+
+.settings-field .settings-tier[data-active='true'] {
+  border-color: var(--accent);
+  background: var(--accent-bg);
+}
+
+.settings-field .settings-tier input[type='radio'] {
+  width: auto;
+  min-height: 0;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  background: none;
+  accent-color: var(--accent);
+}
+
+.settings-field .settings-tier:focus-within {
+  outline: 2px solid var(--accent);
+  outline-offset: 2px;
+}
+
+.settings-tier-name {
+  font-weight: 500;
+}
+
+.settings-tier-value {
+  grid-column: 2;
+  color: var(--text);
+  font-size: 12px;
+}
+
 .settings-hint {
   color: var(--text);
   font-size: 12px;
@@ -1145,6 +1210,10 @@ a.analysis-problem:focus-visible {
   color: var(--text);
   font-size: 13px;
   line-height: 1.6;
+}
+
+.settings-note[data-kind='warning'] {
+  border-left: 3px solid var(--analysis-error);
 }
 
 .settings-actions {

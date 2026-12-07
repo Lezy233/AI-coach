@@ -5,7 +5,7 @@ import {
   clearAIConfig,
   decryptConfig,
   encryptConfig,
-  getModels,
+  getCatalogId,
   getProvider,
   loadAIConfig,
   maskApiKey,
@@ -14,6 +14,7 @@ import {
   saveAIConfig,
   testConnection,
 } from './ai-providers'
+import { getCatalogModels } from './model-catalog'
 
 function jsonResponse(body: unknown, status = 200): Response {
   return {
@@ -72,21 +73,43 @@ afterEach(() => {
 })
 
 describe('provider catalog', () => {
-  it('只保留 DeepSeek 与智谱 GLM', () => {
+  it('注册表覆盖已接入的七家服务商', () => {
     expect(AI_PROVIDERS.map((provider) => provider.id)).toStrictEqual([
       'deepseek',
       'zhipu',
+      'moonshot',
+      'dashscope',
+      'minimax',
+      'siliconflow',
+      'openrouter',
     ])
     expect(getProvider('deepseek')?.name).toBe('DeepSeek')
     expect(getProvider('zhipu')?.name).toBe('智谱 GLM')
     expect(getProvider('unknown')).toBeUndefined()
   })
 
-  it('GLM 模型列表包含免费的 flash 型号', () => {
-    const ids = getModels('zhipu').map((model) => model.id)
+  it('每个服务商都指向 models.dev 上真实存在的目录', () => {
+    for (const provider of AI_PROVIDERS) {
+      expect(getCatalogModels(provider.catalogId).length).toBeGreaterThan(0)
+    }
 
-    expect(ids).toContain('glm-4-flash')
-    expect(ids).toContain('glm-4.7-flash')
+    expect(getCatalogId('deepseek')).toBe('deepseek')
+    expect(getCatalogId('zhipu')).toBe('zhipuai')
+  })
+
+  it('Base URL 不带末尾斜杠，否则拼出来的 /models 会变成双斜杠', () => {
+    for (const provider of AI_PROVIDERS) {
+      expect(provider.baseUrl.startsWith('https://')).toBe(true)
+      expect(provider.baseUrl.endsWith('/')).toBe(false)
+    }
+  })
+
+  it('模型列表来自内置目录，而不是硬编码清单', () => {
+    const ids = getCatalogModels(getCatalogId('zhipu')).map((model) => model.id)
+
+    // 硬编码清单只列到 GLM-4.7，目录里已有 GLM-5 一代
+    expect(ids).toContain('glm-5.4')
+    expect(ids).not.toContain('glm-4-flash')
   })
 
   it('DeepSeek 默认使用官方地址', () => {
@@ -99,13 +122,58 @@ describe('normalizeAIConfig', () => {
     expect(normalizeAIConfig({ apiKey: '  sk-test ' })).toStrictEqual({
       providerId: DEFAULT_PROVIDER_ID,
       apiKey: 'sk-test',
-      model: 'deepseek-chat',
+      model: 'deepseek-flash',
       anonymous: true,
     })
   })
 
+  it('未设置的新字段不写入配置对象', () => {
+    const config = normalizeAIConfig({ apiKey: 'sk-test' })
+
+    expect('reasoningEffort' in config).toBe(false)
+    expect('maxTokensTier' in config).toBe(false)
+    expect('contextBudgetTier' in config).toBe(false)
+  })
+
+  it('保留合法的思考档位与预算档位', () => {
+    expect(normalizeAIConfig({
+      apiKey: 'sk-test',
+      reasoningEffort: '  high ',
+      maxTokensTier: 'balanced',
+      contextBudgetTier: 'full',
+    })).toMatchObject({
+      reasoningEffort: 'high',
+      maxTokensTier: 'balanced',
+      contextBudgetTier: 'full',
+    })
+  })
+
+  it('auto 档位等同未设置，不写进配置', () => {
+    const config = normalizeAIConfig({
+      apiKey: 'sk-test',
+      maxTokensTier: 'auto',
+      contextBudgetTier: 'auto',
+    })
+
+    expect('maxTokensTier' in config).toBe(false)
+    expect('contextBudgetTier' in config).toBe(false)
+  })
+
+  it('丢弃空白思考档位、非法档位与旧版遗留的数值字段', () => {
+    const config = normalizeAIConfig({
+      apiKey: 'sk-test',
+      reasoningEffort: '   ',
+      maxTokensTier: 'turbo' as never,
+      contextBudgetTier: 200_000 as never,
+    })
+
+    expect('reasoningEffort' in config).toBe(false)
+    expect('maxTokensTier' in config).toBe(false)
+    expect('contextBudgetTier' in config).toBe(false)
+  })
+
   it('未知服务商回退到默认值', () => {
-    expect(normalizeAIConfig({ providerId: 'openai' as never }).providerId)
+    expect(normalizeAIConfig({ providerId: 'openai' }).providerId)
       .toBe(DEFAULT_PROVIDER_ID)
   })
 
@@ -228,6 +296,44 @@ describe('testConnection', () => {
     const [url, init] = fetchMock.mock.calls[0]
     expect(String(url)).toBe('https://api.deepseek.com/models')
     expect(init?.headers).toStrictEqual({ Authorization: 'Bearer sk-test' })
+  })
+
+  it('返回去重并排序后的模型 ID 列表', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(jsonResponse({
+      data: [
+        { id: 'deepseek-v4-pro' },
+        { id: 'deepseek-flash' },
+        { id: 'deepseek-v4-pro' },
+        { id: '' },
+        { name: '缺 id 的条目' },
+      ],
+    }))
+
+    const result = await testConnection(normalizeAIConfig({ apiKey: 'sk-test' }))
+
+    expect(result.ok).toBe(true)
+    expect(result.models).toStrictEqual(['deepseek-flash', 'deepseek-v4-pro'])
+  })
+
+  it('兼容 data 为字符串数组的返回形态', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ data: ['glm-5.4', 'glm-5.3'] }),
+    )
+
+    const result = await testConnection(normalizeAIConfig({ apiKey: 'sk-test' }))
+
+    expect(result.models).toStrictEqual(['glm-5.3', 'glm-5.4'])
+  })
+
+  it('失败时不返回模型列表', async () => {
+    vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+      jsonResponse({ error: { message: 'Authentication Fails' } }, 401),
+    )
+
+    const result = await testConnection(normalizeAIConfig({ apiKey: 'sk-bad' }))
+
+    expect(result.ok).toBe(false)
+    expect(result.models).toBeUndefined()
   })
 
   it('区分 401 错误信息', async () => {

@@ -5,6 +5,9 @@ import type { ChatMessage } from '../analysis/client'
 import { computeStats } from '../domain/stats'
 import { KB_VERSION, knowledgeBase } from '../kb'
 import { foldSubmissionsBlock } from './prompt-preview'
+import { resolveAnalysisParams } from './analysis-params'
+import { contextBudgetBounds } from './model-catalog'
+import { useSettings } from './hooks/useSettings'
 import { db, PROFILE_RECORD_ID } from './storage/db'
 
 /** 粗估：按字符数 / 4 计，仅用于判断量级 */
@@ -25,6 +28,7 @@ function findContent(messages: readonly ChatMessage[], role: ChatMessage['role']
  */
 export function PromptInspectorPanel() {
   const titleId = useId()
+  const { settings } = useSettings()
 
   const source = useLiveQuery(async () => {
     const submissions = await db.submissions.toArray()
@@ -39,11 +43,13 @@ export function PromptInspectorPanel() {
     }
 
     const stats = computeStats(source.submissions)
+    const params = resolveAnalysisParams(settings)
     const messages = buildAnalysisMessages({
       submissions: source.submissions,
       stats,
       profile: source.profile,
       kb: knowledgeBase,
+      contextBudget: params.contextBudget,
     })
 
     const systemContent = findContent(messages, 'system')
@@ -55,8 +61,11 @@ export function PromptInspectorPanel() {
       folded: foldSubmissionsBlock(userContent),
       systemTokens: estimateTokens(systemContent),
       userTokens: estimateTokens(userContent),
+      budget: params.contextBudget,
+      budgetMax: contextBudgetBounds(params.spec).max,
+      specKnown: params.spec.known,
     }
-  }, [source])
+  }, [source, settings])
 
   const profileLabel = source === undefined
     ? '读取中'
@@ -82,6 +91,11 @@ export function PromptInspectorPanel() {
         <>
           <p className="inspector-meta">
             {`提交 ${source.submissions.length} 条 · 画像 ${profileLabel} · PROMPT_VERSION ${PROMPT_VERSION} · KB ${KB_VERSION.slice(0, 8)}`}
+          </p>
+
+          <p className="inspector-meta">
+            {`注入预算 ${preview.budget.toLocaleString('en-US')} / 上限 ${preview.budgetMax.toLocaleString('en-US')} token`}
+            {preview.specKnown ? '' : '（目录暂无该模型规格，按保守默认值推导）'}
           </p>
 
           <div className="inspector-blocks">

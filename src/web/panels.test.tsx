@@ -4,6 +4,10 @@ import { renderToStaticMarkup } from 'react-dom/server'
 import App from './App'
 import { KnowledgePanel } from './KnowledgePanel'
 import { PromptInspectorPanel } from './PromptInspectorPanel'
+import { SettingsPanel } from './SettingsPanel'
+import { SettingsProvider } from './SettingsProvider'
+import { SettingsContext } from './Settings'
+import { AI_PROVIDERS, normalizeAIConfig } from './ai-providers'
 import { KB_VERSION, knowledgeBase } from '../kb'
 
 /**
@@ -42,12 +46,46 @@ describe('知识库面板', () => {
 })
 
 describe('Prompt 检查器面板', () => {
-	it('首屏渲染加载态，不阻塞页面', () => {
-		const html = renderToStaticMarkup(<PromptInspectorPanel />)
+  it('首屏渲染加载态，不阻塞页面', () => {
+    // 检查器要按当前配置推导注入预算，因此必须在 SettingsProvider 内渲染
+    const html = renderToStaticMarkup(
+      <SettingsProvider>
+        <PromptInspectorPanel />
+      </SettingsProvider>,
+    )
 
-		expect(html).toContain('Prompt 检查器')
-		expect(html).toContain('正在读取本地数据')
-	})
+    expect(html).toContain('Prompt 检查器')
+    expect(html).toContain('正在读取本地数据')
+  })
+})
+
+describe('AI 配置面板', () => {
+  it('渲染注册表里的全部服务商与两组语义档位', () => {
+    // 直接给 ready=true 的 context：SSR 不跑 effect，走 SettingsProvider 只能拿到加载态
+    const html = renderToStaticMarkup(
+      <SettingsContext.Provider
+        value={{
+          settings: normalizeAIConfig({ apiKey: 'sk-test' }),
+          ready: true,
+          saveConfig: async () => {},
+          clearConfig: () => {},
+        }}
+      >
+        <SettingsPanel />
+      </SettingsContext.Provider>,
+    )
+
+    for (const provider of AI_PROVIDERS) {
+      expect(html).toContain(provider.name)
+    }
+
+    expect(html).toContain('上下文预算')
+    expect(html).toContain('输出上限')
+    expect(html).toContain('跟随厂商默认')
+    // 两组各四个档位，且是单选框而不是让人手填 token 数的数字框
+    expect((html.match(/type="radio"/g) ?? []).length).toBe(8)
+    expect(html).not.toContain('type="number"')
+  })
 })
 
 describe('App 注册', () => {

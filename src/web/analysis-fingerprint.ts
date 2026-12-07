@@ -60,6 +60,11 @@ export function buildFingerprintPayload({
 			providerId: config.providerId,
 			model: config.model,
 			baseUrl: resolveBaseUrl(config),
+			// 思考档位与预算档位都会改变实际发给模型的内容，必须进指纹，
+			// 否则「调了参数却复用旧结果」会让人以为设置没生效。
+			reasoningEffort: config.reasoningEffort ?? null,
+			maxTokensTier: config.maxTokensTier ?? null,
+			contextBudgetTier: config.contextBudgetTier ?? null,
 		},
 		submissions: ordered,
 	})

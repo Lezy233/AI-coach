@@ -185,3 +185,62 @@ describe('requestAnalysis', () => {
 		})).rejects.toThrow('DeepSeek API Key 不能为空');
 	});
 });
+
+describe('requestAnalysis 的扩展字段', () => {
+	it('未传 extraBody 时请求体不含任何推理字段', async () => {
+		const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			mockChatResponse('{"summary":"ok"}'),
+		);
+
+		await requestAnalysis(messages, { apiKey: 'sk-test', model: 'deepseek-chat' });
+
+		const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
+
+		expect(body).toStrictEqual({
+			model: 'deepseek-chat',
+			messages,
+			stream: false,
+			response_format: { type: 'json_object' },
+		});
+	});
+
+	it('extraBody 合并进请求体且排在通用字段之后', async () => {
+		const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			mockChatResponse('{"summary":"ok"}'),
+		);
+
+		await requestAnalysis(messages, {
+			apiKey: 'sk-test',
+			model: 'deepseek-chat',
+			maxTokens: 512,
+			extraBody: { reasoning_effort: 'high' },
+		});
+
+		const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
+
+		expect(body).toStrictEqual({
+			model: 'deepseek-chat',
+			messages,
+			stream: false,
+			response_format: { type: 'json_object' },
+			max_tokens: 512,
+			reasoning_effort: 'high',
+		});
+	});
+
+	it('jsonMode 为 false 时不发 response_format', async () => {
+		const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			mockChatResponse('{"summary":"ok"}'),
+		);
+
+		await requestAnalysis(messages, {
+			apiKey: 'sk-test',
+			model: 'deepseek-chat',
+			jsonMode: false,
+		});
+
+		const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
+
+		expect(body).not.toHaveProperty('response_format');
+	});
+});

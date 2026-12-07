@@ -36,6 +36,11 @@ export type BuildAnalysisMessagesInput = {
 	 */
 	kb: KnowledgeBase;
 	previousResult?: AnalysisResult | null;
+	/**
+	 * 注入预算（token）。仅用于收紧题单展开规模，不改变 prompt 模板本身。
+	 * 未设置时按常量上限展开，行为与 v4 一致。
+	 */
+	contextBudget?: number;
 };
 
 const SYSTEM_PROMPT = [
@@ -130,8 +135,36 @@ const MAX_EXPANDED_PACKS = 3;
  * （如 148 题的高级数据结构）把它们之外的小包全部挤掉：3 个常规包合计约 320 题。
  */
 const MAX_EXPANDED_PROBLEMS = 400;
+/**
+ * 展开的题目清单最多能占用多少注入预算。剩下的要留给系统提示、统计、提交记录
+ * 与上一轮结果——它们是不可裁剪的固定成本。
+ */
+const EXPANSION_BUDGET_RATIO = 0.35;
+/**
+ * 单行题目清单的 token 粗估。实测每题约 51 字符（`- 平台/题号 · 知识点`），
+ * 按项目既有的「字符数 / 4」口径约 13 token。与 `PromptInspectorPanel` 的粗估保持一致。
+ */
+const TOKENS_PER_PROBLEM_LINE = 13;
 /** 题单难度中位与用户 AC 难度中位的最大差距（同一平台刻度内） */
 const MAX_DIFFICULTY_GAP = 1;
+
+/**
+ * 由注入预算推导「最多能展开多少道题」。
+ *
+ * 未设置预算时返回常量上限，行为与改动前完全一致——预算是一个可选的收紧旋钮，
+ * 不是新的默认值。
+ */
+export function resolveExpandedProblemCap(contextBudget?: number): number {
+	if (contextBudget === undefined || !Number.isFinite(contextBudget) || contextBudget <= 0) {
+		return MAX_EXPANDED_PROBLEMS;
+	}
+
+	const cap = Math.floor(
+		(contextBudget * EXPANSION_BUDGET_RATIO) / TOKENS_PER_PROBLEM_LINE,
+	);
+
+	return Math.max(0, Math.min(MAX_EXPANDED_PROBLEMS, cap));
+}
 
 type PackPlan = {
 	pack: KbPack;
@@ -168,7 +201,11 @@ function acceptedMedian(stats: SubmissionStats, platform: Platform): number | nu
  * 用户没有数据、或所有题单都超出难度带时，一个都不展开——宁可只给摘要，
  * 也不要为了凑数把明显不匹配的题单塞给模型。
  */
-function planPackExpansion(kb: KnowledgeBase, stats: SubmissionStats): PackPlan[] {
+function planPackExpansion(
+	kb: KnowledgeBase,
+	stats: SubmissionStats,
+	maxExpandedProblems: number,
+): PackPlan[] {
 	const plans: PackPlan[] = kb.packs.map((pack) => ({
 		pack,
 		summary: summarizePack(pack),
@@ -214,7 +251,7 @@ function planPackExpansion(kb: KnowledgeBase, stats: SubmissionStats): PackPlan[
 
 		const size = plan.pack.problems.length;
 
-		if (expandedProblems + size > MAX_EXPANDED_PROBLEMS) {
+		if (expandedProblems + size > maxExpandedProblems) {
 			continue;
 		}
 
@@ -244,7 +281,11 @@ function formatDifficulty(summary: KbPackSummary): string {
  * 题目名与难度**不进** prompt 的题目清单：它们对「推荐哪类题」没有增量信息，却容易被模型
  * 当成用户已有的做题历史。难度只以题单级分布出现，避免逐题难度被当成事实引用。
  */
-function buildKnowledgeBaseSection(kb: KnowledgeBase, stats: SubmissionStats): string[] {
+function buildKnowledgeBaseSection(
+	kb: KnowledgeBase,
+	stats: SubmissionStats,
+	maxExpandedProblems: number,
+): string[] {
 	const lines: string[] = [
 		'## 教练知识库',
 		'以下条目由教练团队维护，id 用于引用；给建议时应优先复用其中的做法与题单。',
@@ -272,7 +313,7 @@ function buildKnowledgeBaseSection(kb: KnowledgeBase, stats: SubmissionStats): s
 		return lines;
 	}
 
-	const plans = planPackExpansion(kb, stats);
+	const plans = planPackExpansion(kb, stats, maxExpandedProblems);
 	const expandedIds = plans.filter((plan) => plan.expanded).map((plan) => plan.pack.id);
 
 	lines.push('难度用平台自身的刻度（洛谷为 1–8 的档位，Codeforces 为 rating 数值），不同平台不可换算。');
@@ -326,11 +367,12 @@ function buildUserContent(
 	profile: UserProfile | null,
 	kb: KnowledgeBase,
 	hasPreviousResult: boolean,
+	maxExpandedProblems: number,
 ): string {
 	const parts = [
 		// 画像放在统计数据之前：模型先建立「为谁、为什么练」的上下文，再看数字
 		...buildProfileSection(profile),
-		...buildKnowledgeBaseSection(kb, stats),
+		...buildKnowledgeBaseSection(kb, stats, maxExpandedProblems),
 		'## 统计数据',
 		'```json',
 		JSON.stringify(stats, null, 2),
@@ -359,8 +401,10 @@ export function buildAnalysisMessages({
 	profile,
 	kb,
 	previousResult,
+	contextBudget,
 }: BuildAnalysisMessagesInput): ChatMessage[] {
 	const hasPreviousResult = previousResult !== undefined && previousResult !== null;
+	const maxExpandedProblems = resolveExpandedProblemCap(contextBudget);
 	const messages: ChatMessage[] = [
 		{ role: 'system', content: SYSTEM_PROMPT },
 	];
@@ -374,7 +418,14 @@ export function buildAnalysisMessages({
 
 	messages.push({
 		role: 'user',
-		content: buildUserContent(submissions, stats, profile, kb, hasPreviousResult),
+		content: buildUserContent(
+			submissions,
+			stats,
+			profile,
+			kb,
+			hasPreviousResult,
+			maxExpandedProblems,
+		),
 	});
 
 	return messages;

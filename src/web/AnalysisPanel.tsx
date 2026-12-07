@@ -10,6 +10,7 @@ import { buildAnalysisMessages } from '../analysis/prompt'
 import { knowledgeBase } from '../kb'
 import { useSettings } from './hooks/useSettings'
 import { resolveBaseUrl } from './ai-providers'
+import { resolveAnalysisParams } from './analysis-params'
 import { db, PROFILE_RECORD_ID } from './storage/db'
 import {
   FOLLOW_UP_STATUS_LABELS,
@@ -198,6 +199,8 @@ export function AnalysisPanel() {
       // 画像现读现用：用户在「用户画像」面板保存后无需重新加载页面
       const profileRecord = await db.profile.get(PROFILE_RECORD_ID)
 
+      const params = resolveAnalysisParams(settings)
+
       const content = await requestAnalysis(
         buildAnalysisMessages({
           submissions,
@@ -205,8 +208,16 @@ export function AnalysisPanel() {
           profile: profileRecord ?? null,
           kb: knowledgeBase,
           previousResult: previousLog?.result ?? null,
+          contextBudget: params.contextBudget,
         }),
-        { apiKey, model, baseUrl: resolveBaseUrl(settings), signal: controller.signal },
+        {
+          apiKey,
+          model,
+          baseUrl: resolveBaseUrl(settings),
+          signal: controller.signal,
+          maxTokens: params.maxTokens,
+          extraBody: params.extraBody,
+        },
       )
 
       setMessage('正在校验分析结果…')

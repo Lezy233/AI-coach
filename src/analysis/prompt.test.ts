@@ -5,7 +5,11 @@ import type { Submission } from '../domain/submission';
 import type { AnalysisResult } from '../domain/analysis';
 import type { UserProfile } from '../domain/profile';
 import { knowledgeBase } from '../kb';
-import { PROMPT_VERSION, buildAnalysisMessages } from './prompt';
+import {
+	PROMPT_VERSION,
+	buildAnalysisMessages,
+	resolveExpandedProblemCap,
+} from './prompt';
 
 const submissions: Submission[] = [
 	{
@@ -357,5 +361,45 @@ describe('教练知识库注入', () => {
 		expect(system).toContain('教练知识库');
 		expect(system).toContain('优先利用');
 		expect(system).toContain('禁止编造知识库');
+	});
+});
+
+describe('注入预算对题单展开的约束', () => {
+	it('未设置预算时按常量上限展开，行为与 v4 一致', () => {
+		expect(resolveExpandedProblemCap()).toBe(400);
+		expect(resolveExpandedProblemCap(Number.NaN)).toBe(400);
+		expect(resolveExpandedProblemCap(0)).toBe(400);
+		expect(resolveExpandedProblemCap(-1)).toBe(400);
+	});
+
+	it('预算越小可展开的题目越少', () => {
+		const generous = resolveExpandedProblemCap(400_000);
+		const tight = resolveExpandedProblemCap(10_000);
+
+		expect(generous).toBe(400);
+		expect(tight).toBeLessThan(generous);
+		expect(tight).toBeGreaterThan(0);
+	});
+
+	it('极小预算下不展开任何题目', () => {
+		expect(resolveExpandedProblemCap(1)).toBe(0);
+	});
+
+	it('预算收紧后 prompt 里的展开题单变少', () => {
+		const build = (contextBudget?: number) => buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+			contextBudget,
+		})[1].content;
+
+		const full = build();
+		const tight = build(1);
+
+		const countLines = (text: string) => (text.match(/^ {4}- /gm) ?? []).length;
+
+		expect(countLines(full)).toBeGreaterThan(0);
+		expect(countLines(tight)).toBe(0);
 	});
 });

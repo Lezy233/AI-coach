@@ -1,15 +1,21 @@
-export type AIProviderId = 'deepseek' | 'zhipu'
+import providerRegistry from './providers.json';
+import { getCatalogModels, isBudgetTier, type BudgetTier } from './model-catalog';
 
-export type AIModel = {
-	id: string
-	name: string
-}
+/**
+ * 服务商 id 来自注册表（`providers.json`），因此是开放字符串而不是字面量联合：
+ * 新增服务商只改那一份 JSON，界面与目录同步脚本都从它读取。
+ */
+export type AIProviderId = string
 
 export type AIProvider = {
 	id: AIProviderId
 	name: string
 	baseUrl: string
-	models: AIModel[]
+	/**
+	 * models.dev 上对应的服务商 id。模型列表不写在这里——
+	 * 硬编码清单必然漂移，改由内置目录快照提供（见 `model-catalog.ts`）。
+	 */
+	catalogId: string
 	note?: string
 }
 
@@ -21,32 +27,18 @@ export type AIConfig = {
 	baseUrl?: string
 	/** 匿名模式：配置只写入 sessionStorage，关闭浏览器即清除 */
 	anonymous: boolean
+	/**
+	 * 思考档位（`'off'` 或目录给出的 effort 值）。
+	 * 未设置表示跟随厂商默认，请求体里不追加任何推理字段。
+	 */
+	reasoningEffort?: string
+	/** 输出上限档位。未设置等同 `auto`，即不发 `max_tokens`，由厂商默认决定 */
+	maxTokensTier?: BudgetTier
+	/** 注入预算档位。未设置等同 `auto`，即按模型上下文窗口自动推导，仅用于本地组装 prompt */
+	contextBudgetTier?: BudgetTier
 }
 
-export const AI_PROVIDERS: AIProvider[] = [
-	{
-		id: 'deepseek',
-		name: 'DeepSeek',
-		baseUrl: 'https://api.deepseek.com',
-		models: [
-			{ id: 'deepseek-chat', name: 'DeepSeek Chat' },
-			{ id: 'deepseek-reasoner', name: 'DeepSeek Reasoner' },
-		],
-	},
-	{
-		id: 'zhipu',
-		name: '智谱 GLM',
-		baseUrl: 'https://open.bigmodel.cn/api/paas/v4',
-		models: [
-			{ id: 'glm-4-flash', name: 'GLM-4-Flash（免费）' },
-			{ id: 'glm-4-flash-250414', name: 'GLM-4-Flash-250414（免费）' },
-			{ id: 'glm-4.7-flash', name: 'GLM-4.7-Flash（免费）' },
-			{ id: 'glm-4.6', name: 'GLM-4.6' },
-			{ id: 'glm-4.7', name: 'GLM-4.7' },
-		],
-		note: '智谱的对话接口不接受浏览器跨域请求，直连时测试连接可用，但生成分析会失败；需要把 Base URL 指向自建代理。',
-	},
-]
+export const AI_PROVIDERS: AIProvider[] = providerRegistry;
 
 export const DEFAULT_PROVIDER_ID: AIProviderId = 'deepseek'
 
@@ -62,8 +54,8 @@ export function getProvider(providerId: string): AIProvider | undefined {
 	return AI_PROVIDERS.find((provider) => provider.id === providerId)
 }
 
-export function getModels(providerId: string): AIModel[] {
-	return getProvider(providerId)?.models ?? []
+export function getCatalogId(providerId: string): string {
+	return getProvider(providerId)?.catalogId ?? providerId
 }
 
 export function resolveBaseUrl(config: AIConfig): string {
@@ -76,14 +68,37 @@ export function resolveBaseUrl(config: AIConfig): string {
 	return getProvider(config.providerId)?.baseUrl ?? ''
 }
 
+function sanitizeChoice(value: unknown): string | undefined {
+	if (typeof value !== 'string') {
+		return undefined
+	}
+
+	const trimmed = value.trim()
+
+	return trimmed === '' ? undefined : trimmed
+}
+
+/**
+ * 档位只接受目录定义的那几个值；`auto` 等同未设置，因此不写进配置。
+ * 历史遗留的数值字段（旧版存过裸 token 数）在这里被自然丢弃，退回 `auto`。
+ */
+function sanitizeTier(value: unknown): BudgetTier | undefined {
+	return isBudgetTier(value) && value !== 'auto' ? value : undefined
+}
+
+/**
+ * 只做「形状」清洗，不按模型规格改写：
+ * 档位是比例而非绝对值，合法区间取决于具体模型，而 `normalizeAIConfig` 也是
+ * 解密旧配置的唯一入口——在这里悄悄改写用户存过的值会让排查更困难。
+ * 收敛在真正使用的地方做（`contextBudgetForTier` / `maxTokensForTier`）。
+ */
 export function normalizeAIConfig(input: Partial<AIConfig>): AIConfig {
 	const provider = getProvider(input.providerId ?? DEFAULT_PROVIDER_ID) ??
 		getProvider(DEFAULT_PROVIDER_ID)!
-	const modelList = provider.models
 	const requestedModel = input.model?.trim() ?? ''
 	const model = requestedModel !== ''
 		? requestedModel
-		: modelList[0]?.id ?? ''
+		: getCatalogModels(provider.catalogId)[0]?.id ?? ''
 	const baseUrl = input.baseUrl?.trim() ?? ''
 
 	const config: AIConfig = {
@@ -95,6 +110,24 @@ export function normalizeAIConfig(input: Partial<AIConfig>): AIConfig {
 
 	if (baseUrl !== '') {
 		config.baseUrl = baseUrl
+	}
+
+	const reasoningEffort = sanitizeChoice(input.reasoningEffort)
+
+	if (reasoningEffort !== undefined) {
+		config.reasoningEffort = reasoningEffort
+	}
+
+	const maxTokensTier = sanitizeTier(input.maxTokensTier)
+
+	if (maxTokensTier !== undefined) {
+		config.maxTokensTier = maxTokensTier
+	}
+
+	const contextBudgetTier = sanitizeTier(input.contextBudgetTier)
+
+	if (contextBudgetTier !== undefined) {
+		config.contextBudgetTier = contextBudgetTier
 	}
 
 	return config
@@ -272,6 +305,11 @@ export type ConnectionTestResult = {
 	ok: boolean
 	latencyMs: number
 	message: string
+	/**
+	 * 上游 `/models` 返回的模型 ID（去重并按字典序排序）；仅连接成功时有值。
+	 * 这是「账号下实际可用哪些模型」的唯一权威来源，目录只补规格。
+	 */
+	models?: string[]
 }
 
 function authHeaders(apiKey: string): Record<string, string> {
@@ -282,6 +320,29 @@ function authHeaders(apiKey: string): Record<string, string> {
 	}
 
 	return headers
+}
+
+function isObject(value: unknown): value is Record<string, unknown> {
+	return typeof value === 'object' && value !== null && !Array.isArray(value)
+}
+
+/** 兼容 `data: [{ id }]`（OpenAI 惯例）与 `data: ['id']` 两种形态 */
+function readModelIds(body: unknown): string[] {
+	if (!isObject(body) || !Array.isArray(body.data)) {
+		return []
+	}
+
+	const ids = new Set<string>()
+
+	for (const item of body.data) {
+		if (typeof item === 'string' && item !== '') {
+			ids.add(item)
+		} else if (isObject(item) && typeof item.id === 'string' && item.id !== '') {
+			ids.add(item.id)
+		}
+	}
+
+	return [...ids].sort((left, right) => left.localeCompare(right))
 }
 
 async function readErrorMessage(response: Response): Promise<string> {
@@ -312,7 +373,7 @@ async function readErrorMessage(response: Response): Promise<string> {
 }
 
 /**
- * 用 /models 端点测试 API Key 与网络连通性。
+ * 用 /models 端点测试 API Key 与网络连通性，并取回可用模型列表。
  * 只验证列举模型，不发送对话请求——智谱的对话端点不允许浏览器跨域。
  */
 export async function testConnection(
@@ -332,16 +393,13 @@ export async function testConnection(
 		}
 
 		const body = (await response.json()) as unknown
-		const models = typeof body === 'object' && body !== null && Array.isArray(
-			(body as Record<string, unknown>).data,
-		)
-			? (body as { data: unknown[] }).data.length
-			: 0
+		const models = readModelIds(body)
 
 		return {
 			ok: true,
 			latencyMs,
-			message: models > 0 ? `连接成功，可用模型 ${models} 个` : '连接成功',
+			models,
+			message: models.length > 0 ? `连接成功，可用模型 ${models.length} 个` : '连接成功',
 		}
 	} catch (error) {
 		const latencyMs = Date.now() - startedAt

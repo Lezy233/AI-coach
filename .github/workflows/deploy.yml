@@ -4,6 +4,11 @@ on:
   push:
     branches:
       - main
+  # 目录数据变化频率是天/周级，每天重建一次即可让模型规格跟上 models.dev。
+  # 拉取失败不会阻断构建：脚本会沿用仓库内的上一份快照。
+  schedule:
+    - cron: '0 4 * * *'
+  workflow_dispatch:
 
 # GitHub Pages 部署所需权限（deploy-pages 依赖 OIDC token）
 permissions:
@@ -36,6 +41,9 @@ jobs:
 
       - name: Install dependencies
         run: pnpm install --frozen-lockfile
+
+      - name: Sync model catalog
+        run: pnpm run sync:catalog
 
       - name: Build
         run: pnpm build

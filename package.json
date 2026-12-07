@@ -11,6 +11,8 @@
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "sync:catalog": "node scripts/sync-catalog.mjs",
+    "sync:catalog:strict": "node scripts/sync-catalog.mjs --strict",
     "preview": "vite preview"
   },
   "dependencies": {
