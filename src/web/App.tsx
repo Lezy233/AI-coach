@@ -11,6 +11,7 @@ import { BackupPanel } from './BackupPanel'
 import { AnalysisPanel } from './AnalysisPanel'
 import { ConsultPanel } from './ConsultPanel'
 import { KnowledgePanel } from './KnowledgePanel'
+import { OnboardingPanel } from './OnboardingPanel'
 import { PromptInspectorPanel } from './PromptInspectorPanel'
 import { SettingsPanel } from './SettingsPanel'
 
@@ -30,6 +31,9 @@ function App() {
     <section id="center">
       <StatsPanel subs={subs} />
       <SettingsProvider>
+        {/* 引导与示例数据横幅只在本机无数据（或仍留有示例数据）时出现 */}
+        <OnboardingPanel onDataChanged={handleDataChanged} />
+
         <AccountPanel
           key={dataVersion}
           subs={subs}

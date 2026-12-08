@@ -26,6 +26,8 @@ import {
   type BudgetTier,
 } from './model-catalog'
 import { REASONING_WIRE_VERIFIED, hasReasoningWire } from './reasoning-wire'
+import { resetOnboardingDismissed } from './onboarding-storage'
+import { PrivacyNote } from './PrivacyNote'
 import { useSettings } from './hooks/useSettings'
 
 type Feedback = {
@@ -74,9 +76,9 @@ function toConfig(draft: Draft): AIConfig {
 }
 
 function storageHint(anonymous: boolean): string {
-  return anonymous
-    ? '匿名模式：配置加密后保存在当前标签页的 sessionStorage，关闭浏览器即自动清除。'
-    : '持久模式：配置加密后保存在 localStorage，关闭浏览器后仍会保留。'
+	return anonymous
+		? '不保存 Key：配置加密后只存在当前标签页的 sessionStorage，关闭浏览器即自动清除。它只影响 Key 存不存盘，不会匿名化你发给模型的数据。'
+		: '保存 Key：配置加密后写入 localStorage，关闭浏览器后仍会保留。它只影响 Key 存不存盘，不会匿名化你发给模型的数据。'
 }
 
 // ---------------------------------------------------------------------------
@@ -475,6 +477,13 @@ function SettingsForm() {
           </p>
         </div>
 
+        {provider?.browserDirect === false && draft.baseUrl.trim() === '' && (
+          <p className="settings-note" data-kind="warning">
+            实测该服务商的对话接口不允许浏览器跨域：这里可以测试连接、可以列出模型，但生成分析必然失败。
+            要使用它，请把 Base URL 指向自建代理，并把代理域名加入 CSP 白名单。
+          </p>
+        )}
+
         <div className="settings-field">
           <label htmlFor={`${titleId}-model`}>模型</label>
           <select
@@ -563,7 +572,7 @@ function SettingsForm() {
             checked={draft.anonymous}
             onChange={(event) => update({ anonymous: event.target.checked })}
           />
-          <span>匿名模式（关闭浏览器后自动清除配置）</span>
+          <span>不保存 Key（关闭浏览器后自动清除配置）</span>
         </label>
 
         <p className="settings-hint">{storageHint(draft.anonymous)}</p>
@@ -602,6 +611,23 @@ function SettingsForm() {
       >
         {feedback.message}
       </p>
+
+      <div className="settings-extra">
+        <PrivacyNote />
+        <button
+          type="button"
+          className="settings-secondary"
+          onClick={() => {
+            resetOnboardingDismissed()
+            setFeedback({
+              kind: 'success',
+              message: '新手引导已重新打开；本机已有数据时它不会显示，可先清空数据再查看。',
+            })
+          }}
+        >
+          重新显示新手引导
+        </button>
+      </div>
     </section>
   )
 }
