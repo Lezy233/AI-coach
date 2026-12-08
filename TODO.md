@@ -4,7 +4,8 @@
 > 按优先级划分
 - [x] 用户级数据导出（含导入恢复，见 README「用户级数据备份」）
 - [x] 用户画像 + 跟课题单录入
-- [ ] 双模式教练（体检 + 咨询）
+- [x] 双模式教练（体检 + 咨询）
+	- [x] 咨询产生的 `gaps` 汇总为知识库扩容清单（`src/domain/kb-gaps.ts`、`src/web/KbGapSection.tsx`，挂在知识库面板末尾，可导出 markdown）
 - [ ] AnalysisPanel 优化
 - [x] SettingsForm 优化
 	- [x] 接入外部权威源更新 llm 底层数据引擎（models.dev，构建期裁剪成内置快照 + CI 每日重建；`src/web/model-catalog.ts`、`scripts/sync-catalog.mjs`）
