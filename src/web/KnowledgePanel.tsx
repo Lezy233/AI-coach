@@ -2,7 +2,8 @@ import { useId, useState } from 'react'
 import { summarizePack, type KbPack, type KbPackProblem, type KbTip } from '../domain/kb'
 import { KB_VERSION, knowledgeBase } from '../kb'
 import { getProblemUrl } from './analysis-log'
-import { parseInlineSpans, parseMarkdownBlocks } from './markdown-blocks'
+import { KbGapSection } from './KbGapSection'
+import { MarkdownBlocks } from './MarkdownBlocks'
 
 function TagList({ tags }: { tags: readonly string[] }) {
   if (tags.length === 0) {
@@ -17,66 +18,6 @@ function TagList({ tags }: { tags: readonly string[] }) {
         </li>
       ))}
     </ul>
-  )
-}
-
-/** 行内代码：技巧正文里大量出现变量名与函数名，用 code 标出来更好读 */
-function InlineText({ text }: { text: string }) {
-  return (
-    <>
-      {parseInlineSpans(text).map((span, index) => (
-        span.code
-          ? <code key={`${index}-code`} className="kb-inline-code">{span.text}</code>
-          : <span key={`${index}-text`}>{span.text}</span>
-      ))}
-    </>
-  )
-}
-
-/** 技巧正文按 markdown 块渲染：段落、标题、列表、代码块 */
-function TipBody({ body }: { body: string }) {
-  return (
-    <div className="kb-body">
-      {parseMarkdownBlocks(body).map((block, index) => {
-        const key = `${index}-${block.type}`
-
-        if (block.type === 'code') {
-          return (
-            <pre key={key} className="kb-code">
-              <code>{block.code}</code>
-            </pre>
-          )
-        }
-
-        if (block.type === 'heading') {
-          const Heading = block.level === 2 ? 'h4' : 'h5'
-
-          return (
-            <Heading key={key} className="kb-subheading">
-              <InlineText text={block.text} />
-            </Heading>
-          )
-        }
-
-        if (block.type === 'list') {
-          const items = block.items.map((item, itemIndex) => (
-            <li key={`${itemIndex}-${item}`}>
-              <InlineText text={item} />
-            </li>
-          ))
-
-          return block.ordered
-            ? <ol key={key} className="kb-list">{items}</ol>
-            : <ul key={key} className="kb-list">{items}</ul>
-        }
-
-        return (
-          <p key={key} className="kb-paragraph">
-            <InlineText text={block.text} />
-          </p>
-        )
-      })}
-    </div>
   )
 }
 
@@ -98,7 +39,7 @@ function TipCard({ tip }: { tip: KbTip }) {
         <span className="kb-card-toggle">{expanded ? '收起' : '展开'}</span>
       </button>
       <div id={bodyId} hidden={!expanded}>
-        <TipBody body={tip.body} />
+        <MarkdownBlocks text={tip.body} prefix="kb" />
       </div>
     </li>
   )
@@ -175,7 +116,8 @@ function PackCard({ pack }: { pack: KbPack }) {
 /**
  * 知识库只读面板。
  *
- * 知识库是应用自带常量，不需要 `useLiveQuery`：内容不随本地数据变化。
+ * 知识库本身是应用自带常量，不需要 `useLiveQuery`：内容不随本地数据变化。
+ * 唯一随本地数据变化的是末尾的「扩容清单」——它由咨询记录派生，自带数据源。
  * 这里没有任何编辑入口——改知识库只能改 `docs/kb/` 下的 markdown 文档并重新构建。
  */
 export function KnowledgePanel() {
@@ -209,6 +151,8 @@ export function KnowledgePanel() {
           <PackCard key={pack.id} pack={pack} />
         ))}
       </ul>
+
+      <KbGapSection />
     </section>
   )
 }
