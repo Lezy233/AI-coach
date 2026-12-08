@@ -10,7 +10,8 @@
 		"name": "智谱 GLM",
 		"baseUrl": "https://open.bigmodel.cn/api/paas/v4",
 		"catalogId": "zhipuai",
-		"note": "智谱的对话接口不接受浏览器跨域请求，直连时测试连接与获取模型列表可用，但生成分析会失败；需要把 Base URL 指向自建代理。"
+		"browserDirect": false,
+		"note": "实测该服务商的对话接口预检响应不带任何 Access-Control-* 头，浏览器直连必然失败（/models 仍可直连，因此「测试连接」会显示成功）。要用它生成分析，必须把 Base URL 指向自建代理，并把代理域名加入 CSP 白名单。"
 	},
 	{
 		"id": "moonshot",

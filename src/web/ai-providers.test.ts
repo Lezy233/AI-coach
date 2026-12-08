@@ -113,8 +113,18 @@ describe('provider catalog', () => {
   })
 
   it('DeepSeek 默认使用官方地址', () => {
-    expect(resolveBaseUrl(normalizeAIConfig({}))).toBe('https://api.deepseek.com')
-  })
+		expect(resolveBaseUrl(normalizeAIConfig({}))).toBe('https://api.deepseek.com')
+	})
+
+	it('只有智谱被标为不可浏览器直连', () => {
+		expect(getProvider('zhipu')?.browserDirect).toBe(false)
+
+		for (const provider of AI_PROVIDERS) {
+			if (provider.id !== 'zhipu') {
+				expect(provider.browserDirect).toBeUndefined()
+			}
+		}
+	})
 })
 
 describe('normalizeAIConfig', () => {
@@ -221,8 +231,23 @@ describe('加密存储', () => {
   })
 
   it('无法识别的载荷返回 null', async () => {
-    await expect(decryptConfig('not-a-valid-payload')).resolves.toBeNull()
-  })
+		await expect(decryptConfig('not-a-valid-payload')).resolves.toBeNull()
+	})
+
+	it('历史遗留的 plain. 明文载荷一律视为无效', async () => {
+		const plain = `plain.${btoa(JSON.stringify(config))}`
+
+		await expect(decryptConfig(plain)).resolves.toBeNull()
+	})
+
+	it('没有 crypto.subtle 时拒绝保存，而不是退化成明文', async () => {
+		vi.stubGlobal('crypto', {})
+
+		await expect(encryptConfig(config)).rejects.toThrow(/Web Crypto/)
+		// 拒绝发生在写存储之前：两个 storage 都不该出现任何痕迹
+		expect(sessionStore.getItem('ai-coach:ai-config')).toBeNull()
+		expect(localStore.getItem('ai-coach:ai-config')).toBeNull()
+	})
 })
 
 describe('配置读写', () => {
@@ -256,13 +281,25 @@ describe('配置读写', () => {
   })
 
   it('读取失败时清除残留并回退默认配置', async () => {
-    localStore.setItem('ai-coach:ai-config', 'broken')
+		localStore.setItem('ai-coach:ai-config', 'broken')
 
-    const loaded = await loadAIConfig()
+		const loaded = await loadAIConfig()
 
-    expect(loaded).toStrictEqual(normalizeAIConfig({}))
-    expect(localStore.getItem('ai-coach:ai-config')).toBeNull()
-  })
+		expect(loaded).toStrictEqual(normalizeAIConfig({}))
+		expect(localStore.getItem('ai-coach:ai-config')).toBeNull()
+	})
+
+	it('读到历史明文载荷时清掉它，不让明文继续留在存储里', async () => {
+		const plain = `plain.${btoa(JSON.stringify(normalizeAIConfig({ apiKey: 'sk-plain' })))}`
+
+		sessionStore.setItem('ai-coach:ai-config', plain)
+
+		const loaded = await loadAIConfig()
+
+		expect(loaded).toStrictEqual(normalizeAIConfig({}))
+		expect(sessionStore.getItem('ai-coach:ai-config')).toBeNull()
+		expect(localStore.getItem('ai-coach:ai-config')).toBeNull()
+	})
 
   it('clearAIConfig 同时清理两种存储与历史明文键', async () => {
     localStore.setItem('apiKey', 'sk-legacy')

@@ -16,6 +16,13 @@ export type AIProvider = {
 	 * 硬编码清单必然漂移，改由内置目录快照提供（见 `model-catalog.ts`）。
 	 */
 	catalogId: string
+	/**
+	 * 浏览器能否直连该服务商的**对话**接口。
+	 * `false` 表示预检响应里没有 `Access-Control-Allow-Origin`（实测结论），
+	 * 直连必然 `Failed to fetch`，只有把 Base URL 指向自建代理才能用。
+	 * 缺省视为 `true`。
+	 */
+	browserDirect?: boolean
 	note?: string
 }
 
@@ -194,15 +201,20 @@ async function deriveCipherKey(): Promise<CryptoKey> {
 }
 
 /**
- * 加密配置。没有 crypto.subtle（非安全上下文）时退回 base64 编码，
- * 并带上 `plain.` 前缀，读取时仍能识别。
+ * 加密配置。
+ *
+ * 没有 `crypto.subtle`（非安全上下文，例如 http + 非 localhost）时**直接拒绝**：
+ * 早期版本会退化成 base64 明文并带 `plain.` 前缀，那等于把 Key 明文留在存储里，
+ * 而「看起来存成功了」比「存不进去」危险得多。
  */
 export async function encryptConfig(config: AIConfig): Promise<string> {
 	const json = JSON.stringify(normalizeAIConfig(config))
 	const subtle = globalThis.crypto?.subtle
 
 	if (subtle === undefined) {
-		return `plain.${toBase64(new TextEncoder().encode(json))}`
+		throw new Error(
+			'当前环境不支持 Web Crypto，无法加密保存 API Key。请通过 https 或 localhost 访问本站。',
+		)
 	}
 
 	const key = await deriveCipherKey()
@@ -216,28 +228,32 @@ export async function encryptConfig(config: AIConfig): Promise<string> {
 	return `${CIPHER_VERSION}.${toBase64(iv)}.${toBase64(new Uint8Array(cipher))}`
 }
 
+/**
+ * 解密配置。
+ *
+ * 历史遗留的 `plain.` 载荷一律当作无效：读不出来就会被 `loadAIConfig` 清掉，
+ * 明文不会继续躺在 storage 里。
+ */
 export async function decryptConfig(payload: string): Promise<AIConfig | null> {
 	try {
-		let json: string
-
 		if (payload.startsWith('plain.')) {
-			json = new TextDecoder().decode(fromBase64(payload.slice('plain.'.length)))
-		} else {
-			const [version, ivPart, dataPart] = payload.split('.')
-
-			if (version !== CIPHER_VERSION || ivPart === undefined || dataPart === undefined) {
-				return null
-			}
-
-			const subtle = globalThis.crypto.subtle
-			const key = await deriveCipherKey()
-			const plain = await subtle.decrypt(
-				{ name: 'AES-GCM', iv: fromBase64(ivPart) },
-				key,
-				fromBase64(dataPart),
-			)
-			json = new TextDecoder().decode(plain)
+			return null
 		}
+
+		const [version, ivPart, dataPart] = payload.split('.')
+
+		if (version !== CIPHER_VERSION || ivPart === undefined || dataPart === undefined) {
+			return null
+		}
+
+		const subtle = globalThis.crypto.subtle
+		const key = await deriveCipherKey()
+		const plain = await subtle.decrypt(
+			{ name: 'AES-GCM', iv: fromBase64(ivPart) },
+			key,
+			fromBase64(dataPart),
+		)
+		const json = new TextDecoder().decode(plain)
 
 		return normalizeAIConfig(JSON.parse(json) as Partial<AIConfig>)
 	} catch {
@@ -408,7 +424,7 @@ export async function testConnection(
 			return {
 				ok: false,
 				latencyMs,
-				message: `无法连接 ${baseUrl}：跨域被拦截或网络不可达。`,
+				message: `无法连接 ${baseUrl}：跨域被拦截、网络不可达，或该域名不在页面的 CSP 白名单里（自定义代理需在构建时通过 CSP_EXTRA_CONNECT 加入）。`,
 			}
 		}
 
