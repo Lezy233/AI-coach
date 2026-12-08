@@ -1,111 +1,162 @@
+/*
+ * 设计 token 与基础层。
+ *
+ * 约定：组件样式（App.css / shell.css）只引用这里的变量，不写死色值与尺寸。
+ * 旧变量名（--code-bg / --social-bg / --shadow）保留为别名，
+ * 这样面板样式可以分批迁移到新命名，不必一次性重写。
+ */
+
 :root {
+  color-scheme: light dark;
+
+  /* 表面与描边 */
+  --bg: #ffffff;
+  --surface: #f6f5f1;
+  --surface-raised: #ffffff;
+  --border: #e5e4e7;
+  --border-strong: #cfced6;
+
+  /* 文本：--text 在 --bg 上约 5.9:1，--text-h 约 19:1，均满足 WCAG 2.2 AA */
   --text: #6b6375;
   --text-h: #08060d;
-  --bg: #fff;
-  --border: #e5e4e7;
-  --code-bg: #f4f3ec;
+
+  /* 主色 */
   --accent: #aa3bff;
   --accent-bg: rgba(170, 59, 255, 0.1);
   --accent-border: rgba(170, 59, 255, 0.5);
+  --on-accent: #ffffff;
+
+  /* 语义色：状态一律「颜色 + 文字」成对出现，不只靠颜色传达 */
+  --color-danger: #b42318;
+  --color-warning: #92400e;
+  --color-success: #0b7a53;
+
+  /* 兼容别名 */
+  --code-bg: var(--surface);
   --social-bg: rgba(244, 243, 236, 0.5);
   --shadow:
     rgba(0, 0, 0, 0.1) 0 10px 15px -3px, rgba(0, 0, 0, 0.05) 0 4px 6px -2px;
 
-  --sans: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --heading: system-ui, 'Segoe UI', Roboto, sans-serif;
-  --mono: ui-monospace, Consolas, monospace;
+  /* 间距：4px 基线，组件内只用这些档位 */
+  --space-1: 4px;
+  --space-2: 8px;
+  --space-3: 12px;
+  --space-4: 16px;
+  --space-5: 24px;
+  --space-6: 32px;
+  --space-7: 48px;
 
-  font: 18px/145% var(--sans);
-  letter-spacing: 0.18px;
-  color-scheme: light dark;
+  /* 字号：正文 14px，说明 13px，元信息 12px */
+  --text-xs: 12px;
+  --text-sm: 13px;
+  --text-base: 14px;
+  --text-md: 16px;
+  --text-lg: 20px;
+  --text-xl: 24px;
+
+  /* 圆角与焦点 */
+  --radius-sm: 6px;
+  --radius-md: 8px;
+  --radius-lg: 12px;
+  --focus-ring: 2px solid var(--accent);
+
+  /* 布局 */
+  --sidebar-width: 208px;
+  --content-max: 760px;
+  --tabbar-height: 60px;
+
+  --sans: system-ui, -apple-system, 'Segoe UI', Roboto, 'PingFang SC',
+    'Hiragino Sans GB', 'Microsoft YaHei', sans-serif;
+  --heading: var(--sans);
+  --mono: ui-monospace, SFMono-Regular, Consolas, monospace;
+
+  font: 15px/1.6 var(--sans);
+  letter-spacing: 0.1px;
   color: var(--text);
   background: var(--bg);
   font-synthesis: none;
   text-rendering: optimizeLegibility;
   -webkit-font-smoothing: antialiased;
-  -moz-osx-font-smoothing: grayscale;
-
-  @media (max-width: 1024px) {
-    font-size: 16px;
-  }
 }
 
 @media (prefers-color-scheme: dark) {
   :root {
+    --bg: #16171d;
+    --surface: #1f2028;
+    --surface-raised: #1f2028;
+    --border: #2e303a;
+    --border-strong: #3d404c;
+
     --text: #9ca3af;
     --text-h: #f3f4f6;
-    --bg: #16171d;
-    --border: #2e303a;
-    --code-bg: #1f2028;
+
     --accent: #c084fc;
     --accent-bg: rgba(192, 132, 252, 0.15);
     --accent-border: rgba(192, 132, 252, 0.5);
+    --on-accent: #16171d;
+
+    --color-danger: #ff8a80;
+    --color-warning: #fbbf24;
+    --color-success: #4ade80;
+
     --social-bg: rgba(47, 48, 58, 0.5);
     --shadow:
       rgba(0, 0, 0, 0.4) 0 10px 15px -3px, rgba(0, 0, 0, 0.25) 0 4px 6px -2px;
   }
-
-  #social .button-icon {
-    filter: invert(1) brightness(2);
-  }
-}
-
-#root {
-  width: 1126px;
-  max-width: 100%;
-  margin: 0 auto;
-  text-align: center;
-  border-inline: 1px solid var(--border);
-  min-height: 100svh;
-  display: flex;
-  flex-direction: column;
-  box-sizing: border-box;
 }
 
 body {
   margin: 0;
 }
 
+#root {
+  min-height: 100svh;
+  display: flex;
+  flex-direction: column;
+}
+
 h1,
-h2 {
+h2,
+h3,
+h4 {
+  margin: 0;
   font-family: var(--heading);
-  font-weight: 500;
+  font-weight: 600;
   color: var(--text-h);
 }
 
-h1 {
-  font-size: 56px;
-  letter-spacing: -1.68px;
-  margin: 32px 0;
-  @media (max-width: 1024px) {
-    font-size: 36px;
-    margin: 20px 0;
-  }
-}
-h2 {
-  font-size: 24px;
-  line-height: 118%;
-  letter-spacing: -0.24px;
-  margin: 0 0 8px;
-  @media (max-width: 1024px) {
-    font-size: 20px;
-  }
-}
 p {
   margin: 0;
 }
 
-code,
-.counter {
-  font-family: var(--mono);
-  display: inline-flex;
-  border-radius: 4px;
-  color: var(--text-h);
+a {
+  color: var(--accent);
+}
+
+/* 组件里的 display 声明会盖掉 UA 的 [hidden]，统一补回来 */
+[hidden] {
+  display: none !important;
 }
 
 code {
-  font-size: 15px;
-  line-height: 135%;
-  padding: 4px 8px;
-  background: var(--code-bg);
+  font-family: var(--mono);
+  font-size: 0.92em;
+  padding: 1px 6px;
+  border-radius: var(--radius-sm);
+  background: var(--surface);
+  color: var(--text-h);
+}
+
+:focus-visible {
+  outline: var(--focus-ring);
+  outline-offset: 2px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    transition-duration: 0.01ms !important;
+  }
 }

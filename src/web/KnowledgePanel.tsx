@@ -3,6 +3,7 @@ import { summarizePack, type KbPack, type KbPackProblem, type KbTip } from '../d
 import { KB_VERSION, knowledgeBase } from '../kb'
 import { getProblemUrl } from './analysis-log'
 import { KbGapSection } from './KbGapSection'
+import { Note } from './Note'
 import { MarkdownBlocks } from './MarkdownBlocks'
 
 function TagList({ tags }: { tags: readonly string[] }) {
@@ -127,9 +128,10 @@ export function KnowledgePanel() {
     <section className="kb-panel" aria-labelledby={titleId}>
       <h2 id={titleId}>教练知识库</h2>
 
-      <p className="kb-note">
-        随应用分发的只读知识。分析时技巧全文进入 prompt；题单只注入摘要（难度分布与知识点构成），并按你的 AC 难度带展开最多 3 个题单的题目清单——题目名与逐题难度不入 prompt。
-      </p>
+      <Note summary="这些内容会怎么进入 prompt">
+        随应用分发的只读知识。分析时技巧全文进入 prompt；题单只注入摘要（难度分布与知识点构成），
+        并按你的 AC 难度带展开最多 3 个题单的题目清单——题目名与逐题难度不入 prompt。
+      </Note>
 
       <p className="kb-meta">
         版本 <code className="kb-version">{KB_VERSION.slice(0, 8)}</code>

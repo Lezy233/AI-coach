@@ -8,6 +8,7 @@ import {
   type ParsePastedProblemsResult,
 } from '../domain/list-parse'
 import { getProblemUrl } from './analysis-log'
+import { Note } from './Note'
 import { db } from './storage/db'
 
 type ListsStatus = 'idle' | 'busy' | 'success' | 'error'
@@ -67,7 +68,7 @@ export function ProblemListsPanel() {
   const [parsed, setParsed] = useState<ParsePastedProblemsResult | null>(null)
   const [listName, setListName] = useState('')
   const [status, setStatus] = useState<ListsStatus>('idle')
-  const [message, setMessage] = useState('粘贴题号或题目链接后点击「解析」，确认无误再保存。')
+  const [message, setMessage] = useState('')
   /** 待确认删除的题单 id；null 表示当前不在确认态 */
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
 
@@ -168,9 +169,12 @@ export function ProblemListsPanel() {
     >
       <h2 id={titleId}>题单</h2>
       <p className="lists-note">
-        每行可以放多个题号：支持裸洛谷题号（如 P1001）、洛谷题目链接与 Codeforces 题目链接。
-        解析只在本地进行，不抓题目名，因此保存后按题号显示。
+        粘贴题号或题目链接，每行可以放多个，解析后确认无误再保存。
       </p>
+      <Note summary="支持哪些写法">
+        支持裸洛谷题号（如 P1001）、洛谷题目链接与 Codeforces 题目链接。
+        解析只在本地进行，不抓题目名，因此保存后按题号显示。
+      </Note>
 
       <form className="lists-form" onSubmit={(event) => void handleSave(event)}>
         <div className="settings-field">
@@ -187,7 +191,7 @@ export function ProblemListsPanel() {
               setRaw(event.target.value)
               setParsed(null)
               setStatus('idle')
-              setMessage('修改了粘贴内容，重新解析后才会更新预览。')
+              setMessage(parsed === null ? '' : '内容已修改，重新解析后才会更新预览。')
             }}
           />
         </div>
@@ -251,15 +255,17 @@ export function ProblemListsPanel() {
         )}
       </form>
 
-      <p
-        id={feedbackId}
-        className="lists-feedback"
-        data-kind={status}
-        role={status === 'error' ? 'alert' : 'status'}
-        aria-live="polite"
-      >
-        {message}
-      </p>
+      {message !== '' && (
+        <p
+          id={feedbackId}
+          className="lists-feedback"
+          data-kind={status}
+          role={status === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          {message}
+        </p>
+      )}
 
       <h3 className="lists-collection-title">已有题单</h3>
 

@@ -6,6 +6,7 @@ import {
   type KbGapEntry,
 } from '../domain/kb-gaps'
 import { knowledgeBase } from '../kb'
+import { Note } from './Note'
 import { db } from './storage/db'
 
 type GapStatus = 'idle' | 'success' | 'error'
@@ -130,10 +131,10 @@ export function KbGapSection() {
         扩容清单
       </h3>
 
-      <p className="kb-note">
+      <Note summary="这份清单怎么来的">
         由咨询记录派生：把模型在回答里标记为「知识库未覆盖」的知识点去重汇总，按被提到的次数排序。
         清单不落库——补上对应文档并重新构建后，条目会自动从「待补充」移到「已覆盖」。
-      </p>
+      </Note>
 
       {loading ? (
         <p className="kb-meta">正在读取咨询记录…</p>

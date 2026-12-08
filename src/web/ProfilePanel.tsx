@@ -5,6 +5,7 @@ import {
   PROFILE_LEVELS,
   type ProfileLevel,
 } from '../domain/profile'
+import { Note } from './Note'
 import { db, PROFILE_RECORD_ID, type UserProfileRecord } from './storage/db'
 
 type ProfileStatus = 'idle' | 'busy' | 'success' | 'error'
@@ -85,9 +86,13 @@ export function ProfilePanel() {
     <section className="profile-panel" aria-labelledby={titleId}>
       <h2 id={titleId}>用户画像</h2>
       <p className="profile-note" id={noteId}>
-        画像只保存在本机 IndexedDB，生成分析或咨询时会随 prompt 发送给模型；
-        每一项都可以留空，留空即视为未提供该信息。写得越具体，建议越贴合你的目标与约束。
+        每一项都可以留空；写得越具体，建议越贴合你的目标与约束。
       </p>
+      <Note summary="这些字段会怎么影响建议">
+        画像只保存在本机，生成分析或咨询时随 prompt 发送给模型；留空即视为未提供该信息。
+        「水平定位」只影响建议的粒度，不会切换话术，定位变了历史分析仍然连续。
+        「每周可投入题量」是建议推荐量的上限，填你实际能做完的题数，而不是理想值。
+      </Note>
 
       {record === undefined ? (
         <p className="profile-feedback" data-kind="idle" role="status" aria-live="polite">
@@ -115,7 +120,7 @@ function ProfileForm({ initial, describedBy }: ProfileFormProps) {
   const notesId = useId()
   const [draft, setDraft] = useState<ProfileDraft>(initial)
   const [status, setStatus] = useState<ProfileStatus>('idle')
-  const [message, setMessage] = useState('画像可选；水平定位与每周题量会直接影响建议的粒度与推荐量。')
+  const [message, setMessage] = useState('')
 
   const isBusy = status === 'busy'
 
@@ -192,9 +197,6 @@ function ProfileForm({ initial, describedBy }: ProfileFormProps) {
             </option>
           ))}
         </select>
-        <p className="settings-hint">
-          只影响建议的粒度，不会切换成另一套教练话术；定位变了，历史分析仍然连续。
-        </p>
       </div>
 
       <div className="settings-field">
@@ -248,9 +250,6 @@ function ProfileForm({ initial, describedBy }: ProfileFormProps) {
           disabled={isBusy}
           onChange={(event) => update({ weeklyProblems: event.target.value })}
         />
-        <p className="settings-hint">
-          填你实际能做完的题数，不是理想值。它是建议推荐量的上限；留空表示不设上限。
-        </p>
       </div>
 
       <div className="settings-field">
@@ -272,14 +271,16 @@ function ProfileForm({ initial, describedBy }: ProfileFormProps) {
         </button>
       </div>
 
-      <p
-        className="profile-feedback"
-        data-kind={status}
-        role={status === 'error' ? 'alert' : 'status'}
-        aria-live="polite"
-      >
-        {message}
-      </p>
+      {message !== '' && (
+        <p
+          className="profile-feedback"
+          data-kind={status}
+          role={status === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          {message}
+        </p>
+      )}
     </form>
   )
 }

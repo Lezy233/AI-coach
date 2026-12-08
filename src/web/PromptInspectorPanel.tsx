@@ -5,6 +5,7 @@ import { PROMPT_VERSION, buildAnalysisMessages } from '../analysis/prompt'
 import type { ChatMessage } from '../analysis/client'
 import { computeStats } from '../domain/stats'
 import { KB_VERSION, knowledgeBase } from '../kb'
+import { Note } from './Note'
 import { foldSubmissionsBlock } from './prompt-preview'
 import { resolveAnalysisParams } from './analysis-params'
 import { contextBudgetBounds } from './model-catalog'
@@ -113,9 +114,12 @@ export function PromptInspectorPanel() {
     <section className="inspector-panel" aria-labelledby={titleId}>
       <h2 id={titleId}>Prompt 检查器</h2>
 
-      <p className="inspector-note">
-        用当前库里的真实数据调用 prompt 组装，只读展示将要发送给模型的内容。提交记录正文在渲染层折叠为摘要，避免渲染上千条记录。体检模式不含上一轮结果，咨询模式不含历史轮次。
-      </p>
+      <Note summary="这里看到的是什么">
+        用当前库里的真实数据调用 prompt 组装，只读展示将要发送给模型的内容。
+        提交记录正文在渲染层折叠为摘要，避免渲染上千条记录。
+        体检模式不含上一轮结果，咨询模式不含历史轮次。
+        token 粗估 = 字符数 / 4，只用于判断量级；中文与 JSON 的实际 token 数会有偏差。
+      </Note>
 
       <fieldset className="inspector-modes">
         <legend>预览模式</legend>
@@ -194,9 +198,6 @@ export function PromptInspectorPanel() {
             </article>
           </div>
 
-          <p className="inspector-footnote">
-            token 粗估 = 字符数 / 4，只用于判断量级；中文与 JSON 的实际 token 数会有偏差。
-          </p>
         </>
       )}
     </section>

@@ -4,9 +4,7 @@ import {
   DEFAULT_ANONYMOUS,
   getCatalogId,
   getProvider,
-  maskApiKey,
   normalizeAIConfig,
-  resolveBaseUrl,
   testConnection,
   type AIConfig,
   type ConnectionTestResult,
@@ -25,9 +23,8 @@ import {
   resolveModelSpec,
   type BudgetTier,
 } from './model-catalog'
+import { Note } from './Note'
 import { REASONING_WIRE_VERIFIED, hasReasoningWire } from './reasoning-wire'
-import { resetOnboardingDismissed } from './onboarding-storage'
-import { PrivacyNote } from './PrivacyNote'
 import { useSettings } from './hooks/useSettings'
 
 type Feedback = {
@@ -198,7 +195,7 @@ function TierGroup({ legend, name, value, labels, describe, hint, onChange }: Ti
           </label>
         ))}
       </div>
-      <p className="settings-hint">{hint}</p>
+      <Note summary="这些档位怎么算">{hint}</Note>
     </fieldset>
   )
 }
@@ -242,12 +239,11 @@ function SettingsForm() {
   const [liveCheckedAt, setLiveCheckedAt] = useState<string | null>(null)
   const [feedback, setFeedback] = useState<Feedback>({
     kind: 'idle',
-    message: storageHint(settings.anonymous),
+    message: '',
   })
 
   const catalogId = getCatalogId(draft.providerId)
   const provider = getProvider(draft.providerId)
-  const providerName = provider?.name ?? draft.providerId
   const defaultBaseUrl = provider?.baseUrl ?? ''
 
   const options = useMemo(() => mergeModelOptions({
@@ -287,7 +283,7 @@ function SettingsForm() {
 
   const update = (patch: Partial<Draft>) => {
     setDraft((current) => ({ ...current, ...patch }))
-    setFeedback({ kind: 'idle', message: '记得点击「保存配置」使其生效。' })
+    setFeedback({ kind: 'idle', message: '' })
   }
 
   // 切换服务商：模型落到该服务商目录的首项，思考档位与预算一并重置——
@@ -395,7 +391,7 @@ function SettingsForm() {
 
       await saveConfig(config)
       setDraft(toDraft(config))
-      setFeedback({ kind: 'success', message: `已保存配置。${storageHint(config.anonymous)}` })
+      setFeedback({ kind: 'success', message: '已保存配置。' })
     } catch (error) {
       const reason = error instanceof Error ? error.message : '未知错误'
       setFeedback({ kind: 'error', message: `保存失败：${reason}` })
@@ -412,7 +408,7 @@ function SettingsForm() {
     setLiveCheckedAt(null)
     setFeedback({
       kind: 'success',
-      message: '已清除 AI 配置。提交记录、分析历史与账号绑定仍保留在本机，如需一并删除请用「数据备份」面板的「清除全部本地数据」。',
+      message: '已清除 AI 配置。提交记录、分析历史与账号绑定仍保留在本机，如需一并删除请到「设置 › 数据」用「清除全部本地数据」。',
     })
   }
 
@@ -421,10 +417,6 @@ function SettingsForm() {
   return (
     <section className="settings-section" aria-labelledby={titleId}>
       <h2 id={titleId}>AI 配置</h2>
-      <p className="settings-summary">
-        当前：{providerName} · {settings.model} · {maskApiKey(settings.apiKey)}
-        <span className="settings-summary-url">（{resolveBaseUrl(settings)}）</span>
-      </p>
 
       <form className="settings-form" onSubmit={handleSubmit}>
         <div className="settings-field">
@@ -495,7 +487,7 @@ function SettingsForm() {
               <option key={option.id} value={option.id}>{option.label}</option>
             ))}
           </select>
-          <p className="settings-hint">
+          <Note summary="模型列表从哪来">
             {`上游可用列表：${formatCheckedAt(liveCheckedAt)}。`}
             {liveIds === null
               ? '当前展示内置目录，测试连接后按账号实际可用模型刷新。'
@@ -503,7 +495,7 @@ function SettingsForm() {
             {catalogGeneratedAt !== ''
               ? ` 规格来自 models.dev，快照生成于 ${formatCheckedAt(catalogGeneratedAt)}。`
               : ''}
-          </p>
+          </Note>
           {!spec.known && (
             <p className="settings-note" data-kind="warning">
               目录里还没有这个模型的规格（多半是刚发布），下列上限是保守默认值；模型规格会在下一次目录更新后自动补全。
@@ -529,17 +521,18 @@ function SettingsForm() {
                 <option key={choice} value={choice}>{reasoningChoiceLabel(choice)}</option>
               ))}
             </select>
-            <p className="settings-hint">
+            <Note summary="思考强度说明">
               档位由该模型在目录里声明的能力决定。档位越高，推理 token 按输出计费，成本与延迟都会上升。
               {!REASONING_WIRE_VERIFIED && ' 请求字段名尚未用真实 Key 验证，若调用报 400 请先改回「跟随厂商默认」。'}
-            </p>
+            </Note>
           </div>
         )}
 
         {reasoningChoices.length > 0 && !reasoningAdjustable && (
-          <p className="settings-hint">
-            该模型在目录里声明了推理档位，但本项目尚未适配该服务商的请求字段，因此暂不提供「思考强度」调节，避免发出无效参数。
-          </p>
+          <Note summary="为什么没有「思考强度」">
+            该模型在目录里声明了推理档位，但本项目尚未适配该服务商的请求字段，
+            因此暂不提供调节，避免发出无效参数。
+          </Note>
         )}
 
         <TierGroup
@@ -575,7 +568,7 @@ function SettingsForm() {
           <span>不保存 Key（关闭浏览器后自动清除配置）</span>
         </label>
 
-        <p className="settings-hint">{storageHint(draft.anonymous)}</p>
+        <Note summary="Key 存在哪里">{storageHint(draft.anonymous)}</Note>
 
         {provider?.note !== undefined && (
           <p className="settings-note">{provider.note}</p>
@@ -603,31 +596,16 @@ function SettingsForm() {
         </div>
       </form>
 
-      <p
-        className="settings-status"
-        data-kind={feedback.kind}
-        role={feedback.kind === 'error' ? 'alert' : 'status'}
-        aria-live="polite"
-      >
-        {feedback.message}
-      </p>
-
-      <div className="settings-extra">
-        <PrivacyNote />
-        <button
-          type="button"
-          className="settings-secondary"
-          onClick={() => {
-            resetOnboardingDismissed()
-            setFeedback({
-              kind: 'success',
-              message: '新手引导已重新打开；本机已有数据时它不会显示，可先清空数据再查看。',
-            })
-          }}
+      {feedback.message !== '' && (
+        <p
+          className="settings-status"
+          data-kind={feedback.kind}
+          role={feedback.kind === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
         >
-          重新显示新手引导
-        </button>
-      </div>
+          {feedback.message}
+        </p>
+      )}
     </section>
   )
 }

@@ -12,6 +12,7 @@ import { getProblemUrl } from './analysis-log'
 import { createConsultSessionId, groupConsultSessions } from './consult-log'
 import { useSettings } from './hooks/useSettings'
 import { MarkdownBlocks } from './MarkdownBlocks'
+import { Note } from './Note'
 import { db, PROFILE_RECORD_ID, type ConsultLogEntry } from './storage/db'
 
 type ConsultStatus = 'idle' | 'busy' | 'success' | 'error'
@@ -157,7 +158,7 @@ export function ConsultPanel() {
   const inputId = useId()
   const feedbackId = useId()
   const [status, setStatus] = useState<ConsultStatus>('idle')
-  const [message, setMessage] = useState('写下你的问题，例如「线段树学完了，接下来做什么」。')
+  const [message, setMessage] = useState('')
   const [draft, setDraft] = useState('')
   /** 当前会话；null 表示下一次提问会开启新会话 */
   const [sessionId, setSessionId] = useState<string | null>(null)
@@ -189,13 +190,13 @@ export function ConsultPanel() {
 
     if (apiKey === '') {
       setStatus('error')
-      setMessage('尚未配置 API Key，请先在「AI 配置」中填写并保存。')
+      setMessage('尚未配置 API Key，请先到「设置 › AI 配置」填写并保存。')
       return
     }
 
     if (model === '') {
       setStatus('error')
-      setMessage('尚未配置模型，请先在「AI 配置」中选择并保存。')
+      setMessage('尚未配置模型，请先到「设置 › AI 配置」选择并保存。')
       return
     }
 
@@ -301,10 +302,10 @@ export function ConsultPanel() {
     >
       <h2 id={titleId}>AI 咨询</h2>
 
-      <p className="consult-note">
-        随时提问：按你的问题检索知识库并给出回答，支持在同一会话里继续追问。
-        与「AI 分析」不同，咨询只注入最近一部分提交记录，且不做结果缓存——同一个问题再问一次会重新生成。
-      </p>
+      <Note summary="咨询和体检有什么不同">
+        咨询按你的问题检索知识库后直接回答，支持在同一会话里继续追问。
+        它只注入最近一部分提交记录，且不做结果缓存——同一个问题再问一次会重新生成。
+      </Note>
 
       {sessions.length > 0 && (
         <div className="consult-sessions">
@@ -404,19 +405,21 @@ export function ConsultPanel() {
 
       {!hasApiKey && (
         <p className="consult-warning" role="note">
-          尚未配置 API Key，请先在下方「AI 配置」中填写并保存。
+          尚未配置 API Key，请先到「设置 › AI 配置」填写并保存。
         </p>
       )}
 
-      <p
-        id={feedbackId}
-        className="consult-feedback"
-        data-kind={status}
-        role={status === 'error' ? 'alert' : 'status'}
-        aria-live="polite"
-      >
-        {message}
-      </p>
+      {message !== '' && (
+        <p
+          id={feedbackId}
+          className="consult-feedback"
+          data-kind={status}
+          role={status === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          {message}
+        </p>
+      )}
     </section>
   )
 }

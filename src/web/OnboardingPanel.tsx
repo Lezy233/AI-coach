@@ -7,6 +7,7 @@ import {
   readOnboardingDismissed,
   writeOnboardingDismissed,
 } from './onboarding-storage'
+import { Note } from './Note'
 import { PrivacyNote } from './PrivacyNote'
 
 type OnboardingStatus = 'idle' | 'busy' | 'success' | 'error'
@@ -26,18 +27,20 @@ const PLATFORM_CAPABILITIES: readonly {
 type OnboardingPanelProps = {
   /** 示例数据落库或移除后，由外部刷新提交统计等界面状态 */
   onDataChanged: () => Promise<void>
+  /** 新手引导只在概览页出现：其它页面是来做事的，不该被三步说明挡住 */
+  showGuide?: boolean
 }
 
 /**
  * 新手引导。
  *
  * 只在**本机确实没有任何数据**时出现；一旦用户导入、绑定或载入示例数据，它就让位给
- * 真实界面。关闭状态记在 localStorage，可在「AI 配置」面板重新打开。
+ * 真实界面。关闭状态记在 localStorage，可在「设置 › 诊断」重新打开。
  *
  * 示例数据横幅的显示条件与引导不同：只要本机还留着示例数据就必须一直可见，
  * 否则用户会在不知情的情况下把示例提交当成自己的训练记录。
  */
-export function OnboardingPanel({ onDataChanged }: OnboardingPanelProps) {
+export function OnboardingPanel({ onDataChanged, showGuide = true }: OnboardingPanelProps) {
   const titleId = useId()
   const counts = useLiveQuery(countLocalData, [])
   const demoPresent = useLiveQuery(hasDemoData, [])
@@ -57,7 +60,7 @@ export function OnboardingPanel({ onDataChanged }: OnboardingPanelProps) {
       await loadDemoData()
       await onDataChanged()
       setStatus('success')
-      setMessage('示例数据已写入：17 条提交、1 次体检、1 轮咨询。往下滚动即可查看效果。')
+      setMessage('示例数据已写入：17 条提交、1 次体检、1 轮咨询。')
     } catch (error) {
       const reason = error instanceof Error ? error.message : '未知错误'
 
@@ -101,57 +104,55 @@ export function OnboardingPanel({ onDataChanged }: OnboardingPanelProps) {
     counts.lists === 0 &&
     !counts.profile
 
-  const showGuide = isEmpty && !dismissed
+  const showGuidePanel = isEmpty && !dismissed && showGuide
   const showDemoBanner = demoPresent
 
-  if (!showGuide && !showDemoBanner) {
+  if (!showGuidePanel && !showDemoBanner) {
     return null
   }
 
   return (
     <section className="onboarding-panel" aria-labelledby={titleId}>
-      {showGuide && (
+      {showGuidePanel && (
         <>
           <h2 id={titleId}>欢迎使用 AI 教练</h2>
           <p className="onboarding-lead">
-            它做两件事：<strong>体检</strong>——读你的提交记录，给出下一阶段的训练建议；
-            <strong>咨询</strong>——你随时提问，它结合你的画像、题单进度与内置知识库直接回答。
-            两者共用同一套上下文，只是注入内容与输出格式不同。
+            读你的提交记录给出下一阶段的训练建议（<strong>体检</strong>），
+            也随时回答你的提问（<strong>咨询</strong>）。三步就能用起来：
           </p>
 
-          <h3>先选一条路</h3>
           <ol className="onboarding-paths">
             <li>
-              <strong>我有备份包</strong>：到「数据备份」面板选文件导入，提交、分析、咨询、题单与画像会一起恢复。
+              到「设置 › 账号与画像」写下水平定位与目标，并绑定平台账号。
             </li>
             <li>
-              <strong>我从零开始</strong>：先在「用户画像」写下水平定位与目标，再到「账号绑定」填平台账号并同步，
-              最后点「生成分析」或直接在「AI 咨询」提问。
+              让提交记录进来：Codeforces / AtCoder 绑定后可一键同步，其余平台用浏览器扩展导出后到「设置 › 数据」导入。
             </li>
             <li>
-              <strong>我先看看效果</strong>：载入一份示例数据，不花任何 API 额度就能看到体检与咨询的产出长什么样。
+              到「体检」生成分析，或到「咨询」直接提问。
             </li>
           </ol>
 
-          <h3>各平台能拿到什么</h3>
-          <table className="onboarding-table">
-            <thead>
-              <tr>
-                <th scope="col">平台</th>
-                <th scope="col">提交记录</th>
-                <th scope="col">说明</th>
-              </tr>
-            </thead>
-            <tbody>
-              {PLATFORM_CAPABILITIES.map((row) => (
-                <tr key={row.platform}>
-                  <th scope="row">{row.platform}</th>
-                  <td>{row.sync}</td>
-                  <td>{row.note}</td>
+          <Note summary="各平台能拿到什么">
+            <table className="onboarding-table">
+              <thead>
+                <tr>
+                  <th scope="col">平台</th>
+                  <th scope="col">提交记录</th>
+                  <th scope="col">说明</th>
                 </tr>
-              ))}
-            </tbody>
-          </table>
+              </thead>
+              <tbody>
+                {PLATFORM_CAPABILITIES.map((row) => (
+                  <tr key={row.platform}>
+                    <th scope="row">{row.platform}</th>
+                    <td>{row.sync}</td>
+                    <td>{row.note}</td>
+                  </tr>
+                ))}
+              </tbody>
+            </table>
+          </Note>
 
           <div className="onboarding-actions">
             <button

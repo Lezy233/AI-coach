@@ -9,6 +9,7 @@ import {
   readBackupSource,
   type BackupImportSummary,
 } from './backup-store'
+import { Note } from './Note'
 import { useSettings } from './hooks/useSettings'
 import { clearLocalData, countLocalData, type LocalDataCounts } from './local-data'
 
@@ -79,9 +80,7 @@ export function BackupPanel({ onDataChanged }: BackupPanelProps) {
   const feedbackId = useId()
   const { clearConfig } = useSettings()
   const [status, setStatus] = useState<BackupStatus>('idle')
-  const [message, setMessage] = useState(
-    '备份包包含提交记录、分析历史、咨询记录、题单与画像；不包含 API Key，也不包含平台账号绑定。',
-  )
+  const [message, setMessage] = useState('')
   /** 待确认的清空统计；null 表示当前不在确认态 */
   const [pendingClear, setPendingClear] = useState<LocalDataCounts | null>(null)
 
@@ -156,7 +155,7 @@ export function BackupPanel({ onDataChanged }: BackupPanelProps) {
       if (empty) {
         setPendingClear(null)
         setStatus('idle')
-        setMessage('本机没有可清除的用户数据；AI 配置请用「AI 配置」面板的「清除 AI 配置」单独清理。')
+        setMessage('本机没有可清除的用户数据；AI 配置请到「设置 › AI 配置」用「清除 AI 配置」单独清理。')
         return
       }
 
@@ -208,8 +207,11 @@ export function BackupPanel({ onDataChanged }: BackupPanelProps) {
 
       <p className="backup-note">
         备份包包含提交记录、分析历史、咨询记录、题单与画像，<strong>不包含 API Key 与平台账号绑定</strong>。
-        导入为合并语义：按主键覆盖同名数据，不会删除本机已有的其它记录。
       </p>
+      <Note summary="导入是合并，不会删掉本机已有数据">
+        导入按主键覆盖同名数据，不会删除本机已有的其它记录。
+        清空则相反：它会删掉上面全部内容，只能靠事先导出的备份包恢复。
+      </Note>
 
       <div className="backup-actions">
         <button
@@ -235,22 +237,22 @@ export function BackupPanel({ onDataChanged }: BackupPanelProps) {
         onChange={handleFileChange}
       />
 
-      <p
-        id={feedbackId}
-        className="backup-feedback"
-        data-kind={status}
-        role={status === 'error' ? 'alert' : 'status'}
-        aria-live="polite"
-      >
-        {message}
-      </p>
+      {message !== '' && (
+        <p
+          id={feedbackId}
+          className="backup-feedback"
+          data-kind={status}
+          role={status === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          {message}
+        </p>
+      )}
 
       <div className="backup-danger-zone">
         <h3>危险操作</h3>
         <p className="backup-hint">
-          清除会同时删除 IndexedDB 中的提交记录、分析历史、咨询记录、账号绑定、画像与题单，
-          以及 localStorage / sessionStorage 中的 AI 配置。
-          这些内容都在备份包内，因此<strong>先导出一份备份包</strong>就能完整恢复。
+          清除会删除本机全部用户数据与 AI 配置，<strong>不可撤销</strong>；先导出一份备份包即可完整恢复。
         </p>
 
         {pendingClear === null ? (

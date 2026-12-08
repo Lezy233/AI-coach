@@ -10,6 +10,7 @@ import { PromptInspectorPanel } from './PromptInspectorPanel'
 import { SettingsPanel } from './SettingsPanel'
 import { SettingsProvider } from './SettingsProvider'
 import { SettingsContext } from './Settings'
+import { PAGES } from './routes'
 import { AI_PROVIDERS, normalizeAIConfig } from './ai-providers'
 import { KB_VERSION, knowledgeBase } from '../kb'
 
@@ -152,12 +153,45 @@ describe('新手引导', () => {
 })
 
 describe('App 注册', () => {
-	it('App 渲染时包含知识库面板、Prompt 检查器与咨询面板', () => {
+	it('默认路由渲染概览与主导航，且未访问的页面不挂载', () => {
+		window.location.hash = ''
+		const html = renderToStaticMarkup(<App />)
+
+		expect(html).toContain('提交统计')
+		expect(html).toContain('训练状态')
+		expect(html).toContain('快捷入口')
+		expect(html).toContain('aria-label="主导航"')
+		for (const page of PAGES) {
+			expect(html).toContain(`>${page.label}</a>`)
+		}
+		// 保活是懒挂载：没走过的页面不进 DOM，Prompt 检查器这类重面板不会白算
+		expect(html).not.toContain('教练知识库')
+		expect(html).not.toContain('Prompt 检查器')
+	})
+
+	it('设置 › 知识库渲染知识库面板与扩容清单', () => {
+		window.location.hash = '#/settings/kb'
 		const html = renderToStaticMarkup(<App />)
 
 		expect(html).toContain('教练知识库')
-		expect(html).toContain('Prompt 检查器')
-		expect(html).toContain('AI 咨询')
+		expect(html).toContain('扩容清单')
 		expect(html).toContain(KB_VERSION.slice(0, 8))
+		expect(html).toContain('aria-label="设置分组"')
+	})
+
+	it('咨询路由渲染咨询面板，且当前页在导航上标记 aria-current', () => {
+		window.location.hash = '#/consult'
+		const html = renderToStaticMarkup(<App />)
+
+		expect(html).toContain('AI 咨询')
+		expect(html).toContain('aria-current="page"')
+	})
+
+	it('设置 › 诊断渲染 Prompt 检查器', () => {
+		window.location.hash = '#/settings/diagnostics'
+		const html = renderToStaticMarkup(<App />)
+
+		expect(html).toContain('Prompt 检查器')
+		expect(html).toContain('你的数据去了哪里')
 	})
 })

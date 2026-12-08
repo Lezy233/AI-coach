@@ -12,6 +12,7 @@ import {
 import { isFetchablePlatform } from "../platforms/fetch";
 import type { Submission } from "../domain/submission";
 import { findAccount } from "./account-store";
+import { Note } from "./Note";
 import { useAccounts } from "./hooks/useAccounts";
 import { usePlatformSync } from "./hooks/usePlatformSync";
 
@@ -174,7 +175,7 @@ function AccountCard({ account }: { account: PlatformAccount }) {
 }
 
 export function AccountPanel({ subs, importSubmissions }: AccountPanelProps) {
-  const { accounts, ready, save, remove } = useAccounts();
+  const { accounts, save, remove } = useAccounts();
   const {
     states: syncStates,
     sync,
@@ -282,16 +283,9 @@ export function AccountPanel({ subs, importSubmissions }: AccountPanelProps) {
     }
   };
 
-  const summary = ACCOUNT_PLATFORMS.map((platform) => {
-    const saved = findAccount(accounts, platform);
-
-    return `${PLATFORM_SPECS[platform].label} ${saved === undefined ? "—" : saved.handle}`;
-  }).join(" · ");
-
   return (
     <section className="settings-section" aria-labelledby={titleId}>
       <h2 id={titleId}>账号绑定</h2>
-      <p className="settings-summary">当前：{ready ? summary : "正在读取本地账号…"}</p>
 
       <div className="account-list">
         {ACCOUNT_PLATFORMS.map((platform) => {
@@ -358,7 +352,7 @@ export function AccountPanel({ subs, importSubmissions }: AccountPanelProps) {
                 )}
               </div>
 
-              <p className="settings-hint">{spec.hint}</p>
+              <Note summary="数据从哪来">{spec.hint}</Note>
 
               {row.message !== "" && (
                 <p

@@ -141,7 +141,7 @@ export function AnalysisPanel() {
   const { settings, ready } = useSettings()
   const titleId = useId()
   const [status, setStatus] = useState<AnalysisStatus>('idle')
-  const [message, setMessage] = useState('点击“生成分析”开始。')
+  const [message, setMessage] = useState('')
   const [dismissal, setDismissal] = useState(readAnalysisDueDismissal)
   const controllerRef = useRef<AbortController | null>(null)
 
@@ -201,13 +201,13 @@ export function AnalysisPanel() {
 
     if (apiKey === '') {
       setStatus('error')
-      setMessage('尚未配置 API Key，请先在「AI 配置」中填写并保存。')
+      setMessage('尚未配置 API Key，请先到「设置 › AI 配置」填写并保存。')
       return
     }
 
     if (model === '') {
       setStatus('error')
-      setMessage('尚未配置模型，请先在「AI 配置」中选择并保存。')
+      setMessage('尚未配置模型，请先到「设置 › AI 配置」选择并保存。')
       return
     }
 
@@ -349,23 +349,24 @@ export function AnalysisPanel() {
             取消
           </button>
         )}
-        <span className="analysis-history">历史记录：{logCount} 条</span>
       </div>
 
       {!hasApiKey && (
         <p className="analysis-warning" role="note">
-          尚未配置 API Key，请先在下方「AI 配置」中填写并保存。
+          尚未配置 API Key，请先到「设置 › AI 配置」填写并保存。
         </p>
       )}
 
-      <p
-        className="analysis-feedback"
-        data-kind={status}
-        role={status === 'error' ? 'alert' : 'status'}
-        aria-live="polite"
-      >
-        {message}
-      </p>
+      {message !== '' && (
+        <p
+          className="analysis-feedback"
+          data-kind={status}
+          role={status === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          {message}
+        </p>
+      )}
 
       {snapshot === undefined ? (
         <p className="analysis-empty">正在读取本地数据…</p>
@@ -374,7 +375,7 @@ export function AnalysisPanel() {
       ) : (
         <>
           <p className="analysis-log-meta">
-            {formatLogDate(latestLog.createdAt)} · {latestLog.inputSummary}
+            {`${formatLogDate(latestLog.createdAt)} · ${latestLog.inputSummary} · 历史共 ${logCount} 条`}
           </p>
           {latestLog.rejected !== undefined && latestLog.rejected.length > 0 && (
             <p className="analysis-rejected" role="note">
