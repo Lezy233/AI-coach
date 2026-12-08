@@ -2,7 +2,10 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import App from './App'
+import { ConsultPanel } from './ConsultPanel'
 import { KnowledgePanel } from './KnowledgePanel'
+import { OnboardingPanel } from './OnboardingPanel'
+import { PrivacyNote } from './PrivacyNote'
 import { PromptInspectorPanel } from './PromptInspectorPanel'
 import { SettingsPanel } from './SettingsPanel'
 import { SettingsProvider } from './SettingsProvider'
@@ -42,6 +45,16 @@ describe('知识库面板', () => {
 		expect(html).toContain('kb-code')
 		expect(html).toContain('std::cin.tie(nullptr)-&gt;sync_with_stdio(false);')
 		expect(html).not.toContain('```')
+	})
+
+	it('扩容清单区渲染加载态，且同样没有编辑控件', () => {
+		// 清单由咨询记录派生，SSR 下读不到 IndexedDB，必须停在加载态而不是报错
+		const html = renderToStaticMarkup(<KnowledgePanel />)
+
+		expect(html).toContain('扩容清单')
+		expect(html).toContain('正在读取咨询记录')
+		expect(html).not.toContain('<input')
+		expect(html).not.toContain('<textarea')
 	})
 })
 
@@ -88,12 +101,63 @@ describe('AI 配置面板', () => {
   })
 })
 
+describe('AI 咨询面板', () => {
+  it('首屏渲染空态、示例问题与提问输入框，不阻塞页面', () => {
+    // 咨询要按当前配置推导注入预算，因此必须在 SettingsProvider 内渲染
+    const html = renderToStaticMarkup(
+      <SettingsProvider>
+        <ConsultPanel />
+      </SettingsProvider>,
+    )
+
+    expect(html).toContain('AI 咨询')
+    expect(html).toContain('还没有咨询记录')
+    expect(html).toContain('线段树的基本原理学完了')
+    expect(html).toContain('<textarea')
+    expect(html).toContain('提问')
+  })
+})
+
+describe('隐私告知', () => {
+  it('默认收起，但内容覆盖「存什么 / 发给谁 / 发了什么 / 怎么删」四问', () => {
+    const html = renderToStaticMarkup(<PrivacyNote />)
+
+    // details 默认不带 open
+    expect(html).toContain('<details')
+    expect(html).not.toContain('<details open')
+    expect(html).toContain('你的数据去了哪里')
+    expect(html).toContain('本机存什么')
+    expect(html).toContain('发给谁')
+    expect(html).toContain('发了什么')
+    expect(html).toContain('怎么删')
+    // 服务商名单来自注册表，不另抄一份
+    for (const provider of AI_PROVIDERS) {
+      expect(html).toContain(provider.name)
+    }
+    // 必须写明伪 ID 脱敏与「不经过中间方」
+    expect(html).toContain('伪 ID')
+    expect(html).toContain('没有自建服务器')
+  })
+})
+
+describe('新手引导', () => {
+  it('读取本地数据期间不渲染，避免首屏闪烁', () => {
+    // SSR 不跑 effect，useLiveQuery 拿不到结果，引导应保持静默
+    const html = renderToStaticMarkup(
+      <OnboardingPanel onDataChanged={async () => {}} />,
+    )
+
+    expect(html).toBe('')
+  })
+})
+
 describe('App 注册', () => {
-	it('App 渲染时包含知识库面板与 Prompt 检查器', () => {
+	it('App 渲染时包含知识库面板、Prompt 检查器与咨询面板', () => {
 		const html = renderToStaticMarkup(<App />)
 
 		expect(html).toContain('教练知识库')
 		expect(html).toContain('Prompt 检查器')
+		expect(html).toContain('AI 咨询')
 		expect(html).toContain(KB_VERSION.slice(0, 8))
 	})
 })
