@@ -1,5 +1,6 @@
 import { isPlatform, type Platform } from './platform';
 import { countDifficultyLevels, difficultyQuantile, type DifficultyLevelCount } from './difficulty';
+import { fnv1a64 } from './fnv';
 import type { Problem } from './problem';
 
 /**
@@ -251,21 +252,6 @@ function canonicalize(knowledgeBase: KnowledgeBase): string {
 		}));
 
 	return JSON.stringify({ tips, packs });
-}
-
-/**
- * FNV-1a 64 位。按 UTF-8 字节哈希，中文正文不会被截断成同一个 charCode 低位；
- * 定长 16 位十六进制输出，便于直接截取前 8 位做展示。
- */
-function fnv1a64(input: string): string {
-	let hash = 0xcbf29ce484222325n;
-
-	for (const byte of new TextEncoder().encode(input)) {
-		hash ^= BigInt(byte);
-		hash = (hash * 0x100000001b3n) & 0xffffffffffffffffn;
-	}
-
-	return hash.toString(16).padStart(16, '0');
 }
 
 /**

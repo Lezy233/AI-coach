@@ -1,4 +1,6 @@
 import { describe, expect, it } from 'vitest'
+import { redactSubmissions } from '../analysis/anonymize'
+import { buildConsultMessages } from '../analysis/consult-prompt'
 import { buildAnalysisMessages } from '../analysis/prompt'
 import { computeStats } from '../domain/stats'
 import type { Submission } from '../domain/submission'
@@ -33,7 +35,7 @@ const submissions: Submission[] = [
 ]
 
 function buildUserContent(records: Submission[]): string {
-	const messages = buildAnalysisMessages({
+	const { messages } = buildAnalysisMessages({
 		submissions: records,
 		stats: computeStats(records),
 		profile: null,
@@ -57,8 +59,10 @@ describe('foldSubmissionsBlock', () => {
 		expect(summary).toContain('"recordCount": 2')
 		expect(summary).toContain('2025-11-01T08:00:00.000Z')
 		expect(summary).toContain('2025-11-30T20:00:00.000Z')
-		// 字符数取自真实 JSON 块，而不是重算一遍
-		expect(summary).toContain(`"contentChars": ${JSON.stringify(submissions).length}`)
+		// 字符数取自真实 JSON 块，而不是重算一遍；正文是脱敏后的形态
+		expect(summary).toContain(
+			`"contentChars": ${JSON.stringify(redactSubmissions(submissions)).length}`,
+		)
 	})
 
 	it('折叠后不再出现提交记录正文', () => {
@@ -71,12 +75,39 @@ describe('foldSubmissionsBlock', () => {
 		expect(rendered.length).toBeLessThan(content.length)
 	})
 
+	it('伪 ID 随正文一起被折叠，不会残留在渲染结果里', () => {
+		const content = buildUserContent(submissions)
+		const folded = foldSubmissionsBlock(content)
+		const rendered = `${folded.before}${folded.summary ?? ''}${folded.after}`
+
+		for (const record of redactSubmissions(submissions)) {
+			expect(rendered).not.toContain(record.pseudonym)
+		}
+	})
+
 	it('零提交也能折叠，并给出无记录占位', () => {
 		const folded = foldSubmissionsBlock(buildUserContent([]))
 
 		expect(folded.summary).not.toBeNull()
 		expect(folded.summary ?? '').toContain('"recordCount": 0')
 		expect(folded.summary ?? '').toContain('（无记录）')
+	})
+
+	it('咨询模式的「最近提交记录」标题同样能被折叠', () => {
+		const { messages } = buildConsultMessages({
+			query: '最近在练什么',
+			submissions,
+			stats: computeStats(submissions),
+			profile: null,
+			kb: knowledgeBase,
+		})
+		const content = messages[messages.length - 1].content
+		const folded = foldSubmissionsBlock(content)
+
+		expect(folded.summary).not.toBeNull()
+		expect(folded.before).toContain('## 最近提交记录（2 条 / 共 2 条）')
+		expect(folded.summary ?? '').toContain('"recordCount": 2')
+		expect(`${folded.before}${folded.summary ?? ''}${folded.after}`).not.toContain('A+B Problem')
 	})
 
 	it('没有提交记录小节时原样返回，不伪造摘要', () => {

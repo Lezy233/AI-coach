@@ -15,17 +15,20 @@ export type LocalDataCounts = {
 	analysisHistory: number
 	accounts: number
 	lists: number
+	/** 咨询记录条数（一问一答记一条） */
+	consultTurns: number
 	/** 单例表，有记录即 true */
 	profile: boolean
 }
 
 export async function countLocalData(): Promise<LocalDataCounts> {
-	const [submissions, analysisHistory, accounts, lists, profile] =
+	const [submissions, analysisHistory, accounts, lists, consultTurns, profile] =
 		await Promise.all([
 			db.submissions.count(),
 			db.analysisLog.count(),
 			db.platformAccounts.count(),
 			db.problemLists.count(),
+			db.consultLog.count(),
 			db.profile.count(),
 		])
 
@@ -34,6 +37,7 @@ export async function countLocalData(): Promise<LocalDataCounts> {
 		analysisHistory,
 		accounts,
 		lists,
+		consultTurns,
 		profile: profile > 0,
 	}
 }
@@ -45,13 +49,17 @@ export async function countLocalData(): Promise<LocalDataCounts> {
  * 留下提交记录已删、分析历史还在的中间态。
  */
 export async function clearLocalData(): Promise<void> {
+	// 表超过 5 张后 Dexie 的变长参数重载不再匹配，改用数组形式
 	await db.transaction(
 		'rw',
-		db.submissions,
-		db.analysisLog,
-		db.platformAccounts,
-		db.profile,
-		db.problemLists,
+		[
+			db.submissions,
+			db.analysisLog,
+			db.platformAccounts,
+			db.profile,
+			db.problemLists,
+			db.consultLog,
+		],
 		async () => {
 			await Promise.all([
 				db.submissions.clear(),
@@ -59,6 +67,7 @@ export async function clearLocalData(): Promise<void> {
 				db.platformAccounts.clear(),
 				db.profile.clear(),
 				db.problemLists.clear(),
+				db.consultLog.clear(),
 			])
 		},
 	)

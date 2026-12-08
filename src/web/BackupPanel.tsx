@@ -24,9 +24,14 @@ function describeImport(summary: BackupImportSummary): string {
     ? `分析历史 +${summary.analysisHistory.added}（跳过重复 ${summary.analysisHistory.skipped}）`
     : `分析历史 +${summary.analysisHistory.added}`
 
+  const consult = summary.consultHistory.skipped > 0
+    ? `咨询记录 +${summary.consultHistory.added}（跳过重复 ${summary.consultHistory.skipped}）`
+    : `咨询记录 +${summary.consultHistory.added}`
+
   const parts = [
     `提交记录 +${summary.submissions.added}、覆盖 ${summary.submissions.overwritten}`,
     history,
+    consult,
     `题单 +${summary.lists.added}、覆盖 ${summary.lists.overwritten}`,
     summary.profile === 'restored' ? '画像已恢复' : '画像保持不变',
   ]
@@ -38,6 +43,7 @@ function describeCounts(counts: LocalDataCounts): string {
   const parts = [
     `提交记录 ${counts.submissions} 条`,
     `分析历史 ${counts.analysisHistory} 条`,
+    `咨询记录 ${counts.consultTurns} 条`,
     `账号绑定 ${counts.accounts} 个`,
     `题单 ${counts.lists} 个`,
     `画像 ${counts.profile ? '1 份' : '未设置'}`,
@@ -74,7 +80,7 @@ export function BackupPanel({ onDataChanged }: BackupPanelProps) {
   const { clearConfig } = useSettings()
   const [status, setStatus] = useState<BackupStatus>('idle')
   const [message, setMessage] = useState(
-    '备份包包含提交记录、分析历史、题单与画像；不包含 API Key，也不包含平台账号绑定。',
+    '备份包包含提交记录、分析历史、咨询记录、题单与画像；不包含 API Key，也不包含平台账号绑定。',
   )
   /** 待确认的清空统计；null 表示当前不在确认态 */
   const [pendingClear, setPendingClear] = useState<LocalDataCounts | null>(null)
@@ -94,7 +100,7 @@ export function BackupPanel({ onDataChanged }: BackupPanelProps) {
 
       setStatus('success')
       setMessage(
-        `已导出：提交 ${source.submissions.length} 条，分析历史 ${source.analysisHistory.length} 条，题单 ${source.lists.length} 个，画像${source.profile === null ? '未设置' : '已包含'}。`,
+        `已导出：提交 ${source.submissions.length} 条，分析历史 ${source.analysisHistory.length} 条，咨询记录 ${source.consultHistory.length} 条，题单 ${source.lists.length} 个，画像${source.profile === null ? '未设置' : '已包含'}。`,
       )
     } catch (error) {
       const reason = error instanceof Error ? error.message : '未知错误'
@@ -144,6 +150,7 @@ export function BackupPanel({ onDataChanged }: BackupPanelProps) {
         counts.analysisHistory === 0 &&
         counts.accounts === 0 &&
         counts.lists === 0 &&
+        counts.consultTurns === 0 &&
         !counts.profile
 
       if (empty) {
@@ -200,7 +207,7 @@ export function BackupPanel({ onDataChanged }: BackupPanelProps) {
       <h2 id={titleId}>数据备份</h2>
 
       <p className="backup-note">
-        备份包包含提交记录、分析历史、题单与画像，<strong>不包含 API Key 与平台账号绑定</strong>。
+        备份包包含提交记录、分析历史、咨询记录、题单与画像，<strong>不包含 API Key 与平台账号绑定</strong>。
         导入为合并语义：按主键覆盖同名数据，不会删除本机已有的其它记录。
       </p>
 
@@ -241,8 +248,9 @@ export function BackupPanel({ onDataChanged }: BackupPanelProps) {
       <div className="backup-danger-zone">
         <h3>危险操作</h3>
         <p className="backup-hint">
-          清除会同时删除 IndexedDB 中的提交记录、分析历史、账号绑定、画像与题单，
-          以及 localStorage / sessionStorage 中的 AI 配置。建议先导出一份备份包。
+          清除会同时删除 IndexedDB 中的提交记录、分析历史、咨询记录、账号绑定、画像与题单，
+          以及 localStorage / sessionStorage 中的 AI 配置。
+          这些内容都在备份包内，因此<strong>先导出一份备份包</strong>就能完整恢复。
         </p>
 
         {pendingClear === null ? (

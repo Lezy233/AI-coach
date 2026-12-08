@@ -1,7 +1,7 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	DEFAULT_DEEPSEEK_BASE_URL,
-	requestAnalysis,
+	requestChatCompletion,
 	type ChatMessage,
 } from './client';
 
@@ -43,13 +43,13 @@ afterEach(() => {
 	vi.restoreAllMocks();
 });
 
-describe('requestAnalysis', () => {
+describe('requestChatCompletion', () => {
 	it('发送 DeepSeek 兼容的 Chat Completions 请求并返回 content', async () => {
 		const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
 			mockChatResponse('{"summary":"ok"}'),
 		);
 
-		const content = await requestAnalysis(messages, {
+		const content = await requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
 			baseUrl: 'https://api.example.com/v1',
@@ -84,7 +84,7 @@ describe('requestAnalysis', () => {
 			mockChatResponse('{"summary":"ok"}'),
 		);
 
-		await requestAnalysis(messages, {
+		await requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
 		});
@@ -98,7 +98,7 @@ describe('requestAnalysis', () => {
 			mockJsonResponse({ error: { message: 'Invalid API key' } }, 401),
 		);
 
-		await expect(requestAnalysis(messages, {
+		await expect(requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
 		})).rejects.toThrow('Invalid API key');
@@ -109,10 +109,10 @@ describe('requestAnalysis', () => {
 			mockInvalidJsonResponse(500),
 		);
 
-		await expect(requestAnalysis(messages, {
+		await expect(requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
-		})).rejects.toThrow('DeepSeek HTTP 请求失败：500');
+		})).rejects.toThrow('模型接口 HTTP 请求失败：500');
 	});
 
 	it('2xx 但响应不是 JSON 时报告格式错误', async () => {
@@ -120,10 +120,10 @@ describe('requestAnalysis', () => {
 			mockInvalidJsonResponse(200),
 		);
 
-		await expect(requestAnalysis(messages, {
+		await expect(requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
-		})).rejects.toThrow('DeepSeek 返回的不是 JSON');
+		})).rejects.toThrow('模型接口返回的不是 JSON');
 	});
 
 	it('拒绝缺少 choices 的响应', async () => {
@@ -131,10 +131,10 @@ describe('requestAnalysis', () => {
 			mockJsonResponse({ choices: [] }),
 		);
 
-		await expect(requestAnalysis(messages, {
+		await expect(requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
-		})).rejects.toThrow('DeepSeek 响应缺少 choices');
+		})).rejects.toThrow('模型响应缺少 choices');
 	});
 
 	it('拒绝空 content', async () => {
@@ -142,10 +142,10 @@ describe('requestAnalysis', () => {
 			mockChatResponse('   '),
 		);
 
-		await expect(requestAnalysis(messages, {
+		await expect(requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
-		})).rejects.toThrow('DeepSeek 响应内容为空');
+		})).rejects.toThrow('模型响应内容为空');
 	});
 
 	it('拒绝被截断的输出', async () => {
@@ -153,10 +153,10 @@ describe('requestAnalysis', () => {
 			mockChatResponse('{"summary":"ok"}', 'length'),
 		);
 
-		await expect(requestAnalysis(messages, {
+		await expect(requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
-		})).rejects.toThrow('DeepSeek 输出被截断');
+		})).rejects.toThrow('模型输出被截断');
 	});
 
 	it('请求前已取消时抛出 AbortError 且不发起 fetch', async () => {
@@ -164,7 +164,7 @@ describe('requestAnalysis', () => {
 		const controller = new AbortController();
 		controller.abort();
 
-		await expect(requestAnalysis(messages, {
+		await expect(requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
 			signal: controller.signal,
@@ -174,25 +174,25 @@ describe('requestAnalysis', () => {
 	});
 
 	it('拒绝空消息和空 API Key', async () => {
-		await expect(requestAnalysis([], {
+		await expect(requestChatCompletion([], {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
 		})).rejects.toThrow('分析消息不能为空');
 
-		await expect(requestAnalysis(messages, {
+		await expect(requestChatCompletion(messages, {
 			apiKey: '   ',
 			model: 'deepseek-chat',
-		})).rejects.toThrow('DeepSeek API Key 不能为空');
+		})).rejects.toThrow('API Key 不能为空');
 	});
 });
 
-describe('requestAnalysis 的扩展字段', () => {
+describe('requestChatCompletion 的扩展字段', () => {
 	it('未传 extraBody 时请求体不含任何推理字段', async () => {
 		const fetchMock = vi.spyOn(globalThis, 'fetch').mockResolvedValue(
 			mockChatResponse('{"summary":"ok"}'),
 		);
 
-		await requestAnalysis(messages, { apiKey: 'sk-test', model: 'deepseek-chat' });
+		await requestChatCompletion(messages, { apiKey: 'sk-test', model: 'deepseek-chat' });
 
 		const body = JSON.parse(String(fetchMock.mock.calls[0][1]?.body)) as Record<string, unknown>;
 
@@ -209,7 +209,7 @@ describe('requestAnalysis 的扩展字段', () => {
 			mockChatResponse('{"summary":"ok"}'),
 		);
 
-		await requestAnalysis(messages, {
+		await requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
 			maxTokens: 512,
@@ -233,7 +233,7 @@ describe('requestAnalysis 的扩展字段', () => {
 			mockChatResponse('{"summary":"ok"}'),
 		);
 
-		await requestAnalysis(messages, {
+		await requestChatCompletion(messages, {
 			apiKey: 'sk-test',
 			model: 'deepseek-chat',
 			jsonMode: false,

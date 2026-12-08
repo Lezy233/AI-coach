@@ -7,9 +7,16 @@ import type { UserProfile } from '../domain/profile';
 import { knowledgeBase } from '../kb';
 import {
 	PROMPT_VERSION,
-	buildAnalysisMessages,
-	resolveExpandedProblemCap,
+	buildAnalysisMessages as buildAnalysisAssembly,
+	type BuildAnalysisMessagesInput,
 } from './prompt';
+import type { ChatMessage } from './client';
+import { resolveExpandedProblemCap } from './kb-retrieve';
+
+/** 组装结果同时给出候选集，本文件绝大多数用例只关心消息本身 */
+function buildAnalysisMessages(input: BuildAnalysisMessagesInput): ChatMessage[] {
+	return buildAnalysisAssembly(input).messages;
+}
 
 const submissions: Submission[] = [
 	{
@@ -58,7 +65,11 @@ const previousResult: AnalysisResult = {
 
 const profile: UserProfile = {
 	displayName: '猫娘',
-	goal: '两个月内稳定通过 Div.2 C',
+	level: 'competitive',
+	focus: '队伍里负责图论与数据结构',
+	shortTermGoal: '两周内过完线段树专题',
+	longTermGoal: 'Codeforces 橙名',
+	weeklyProblems: 40,
 	notes: '每晚只有一小时，周末可以多练',
 	updatedAt: new Date('2025-11-30T00:00:00.000Z'),
 };
@@ -160,14 +171,43 @@ describe('buildAnalysisMessages', () => {
 
 		expect(userContent).toContain('## 用户画像');
 		expect(userContent).toContain(profile.displayName);
-		expect(userContent).toContain(profile.goal);
+		expect(userContent).toContain(profile.focus);
+		expect(userContent).toContain(profile.shortTermGoal);
+		expect(userContent).toContain(profile.longTermGoal);
 		expect(userContent).toContain(profile.notes);
+		// 结构化字段渲染成自然语言句子，而不是丢一段 JSON
+		expect(userContent).toContain('有算法竞赛经验');
+		expect(userContent).toContain('约 40 道');
 		expect(userContent.indexOf('## 用户画像')).toBeLessThan(
 			userContent.indexOf('## 统计数据'),
 		);
 		expect(userContent).not.toContain('本次未提供用户画像');
 		// 规则区必须告知模型如何称呼用户
 		expect(messages[0].content).toContain('displayName');
+	});
+
+	it('未填写每周题量时用占位符，不能被读成 0 道', () => {
+		const messages = buildAnalysisMessages({
+			submissions,
+			stats,
+			kb: knowledgeBase,
+			profile: { ...profile, weeklyProblems: null },
+		});
+
+		expect(messages[1].content).toContain('每周可投入题量：（未填写）');
+		expect(messages[1].content).not.toContain('约 0 道');
+	});
+
+	it('规则区把每周题量声明为推荐量上限', () => {
+		const messages = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile,
+			kb: knowledgeBase,
+		});
+
+		expect(messages[0].content).toContain('每周可投入题量');
+		expect(messages[0].content).toContain('上限');
 	});
 
 	it('画像为 null 时省略小节并声明本次未提供画像', () => {
@@ -191,7 +231,11 @@ describe('buildAnalysisMessages', () => {
 			kb: knowledgeBase,
 			profile: {
 				displayName: '   ',
-				goal: '',
+				level: 'unspecified',
+				focus: '',
+				shortTermGoal: '',
+				longTermGoal: '',
+				weeklyProblems: null,
 				notes: '',
 				updatedAt: new Date('2025-12-01T00:00:00.000Z'),
 			},
@@ -201,8 +245,191 @@ describe('buildAnalysisMessages', () => {
 		expect(messages[1].content).toContain('（未填写）');
 	});
 
-	it('PROMPT_VERSION 已随题单注入策略调整升到 4', () => {
-		expect(PROMPT_VERSION).toBe(4);
+	it('PROMPT_VERSION 已随 schema 精简升到 7', () => {
+		expect(PROMPT_VERSION).toBe(7);
+	});
+});
+
+describe('题目白名单与候选集', () => {
+	it('候选集覆盖展开的知识库题单与提交记录里的题目', () => {
+		const { candidates } = buildAnalysisAssembly({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+		});
+
+		// 提交记录里的两道题一定在候选内，来源标记为 submission
+		expect(candidates.get('Luogu/P1001')).toStrictEqual({
+			problem: submissions[0].problem,
+			source: 'submission',
+			sourceKind: 'submission',
+		});
+		expect(candidates.get('Luogu/P1002')?.source).toBe('submission');
+
+		// 展开的题单题目也在候选内，且带题单 id
+		const expanded = knowledgeBase.packs.filter((pack) =>
+			[...candidates.values()].some(
+				(candidate) => candidate.sourceKind === 'kb-pack' && candidate.source === pack.id,
+			),
+		);
+
+		expect(expanded.length).toBeGreaterThan(0);
+
+		for (const pack of expanded) {
+			for (const problem of pack.problems) {
+				expect(candidates.get(`${problem.platform}/${problem.id}`)?.source).toBe(pack.id);
+			}
+		}
+	});
+
+	it('同一道题既在展开题单又在提交记录里时，以知识库为来源', () => {
+		const expandedIds = [...buildAnalysisAssembly({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+		}).candidates.values()]
+			.filter((candidate) => candidate.sourceKind === 'kb-pack')
+			.map((candidate) => candidate.source);
+		const pack = knowledgeBase.packs.find((item) => expandedIds.includes(item.id));
+		const problem = pack?.problems[0];
+
+		expect(problem).toBeDefined();
+
+		const withSameProblem: Submission[] = [
+			...submissions,
+			{
+				...submissions[0],
+				submitId: 99,
+				problem: {
+					platform: problem!.platform,
+					id: problem!.id,
+					name: problem!.name,
+					difficulty: problem!.difficulty,
+				},
+			},
+		];
+		const { candidates } = buildAnalysisAssembly({
+			submissions: withSameProblem,
+			stats: computeStats(withSameProblem),
+			profile: null,
+			kb: knowledgeBase,
+		});
+
+		expect(candidates.get(`${problem!.platform}/${problem!.id}`)?.sourceKind).toBe('kb-pack');
+	});
+
+	it('极小预算下不展开题单，候选集只剩提交记录里的题目', () => {
+		const { candidates } = buildAnalysisAssembly({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+			contextBudget: 1,
+		});
+
+		expect([...candidates.values()].every((candidate) => candidate.sourceKind === 'submission'))
+			.toBe(true);
+		expect(candidates.size).toBe(2);
+	});
+
+	it('规则区要求题号来自输入，并声明题目名与难度由本地回填', () => {
+		const system = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+		})[0].content;
+
+		expect(system).toContain('禁止编造题号');
+		expect(system).toContain('题目名与逐题难度由本地回填');
+		expect(system).not.toContain('masteryProfile');
+	});
+});
+
+describe('提交记录脱敏', () => {
+	/** 取出 user content 里「全量提交记录」小节的 JSON 正文并解析 */
+	function submissionRecordsOf(messages: ReturnType<typeof buildAnalysisMessages>) {
+		const content = messages[messages.length - 1].content;
+		const section = sliceSection(content, '## 全量提交记录', '请只输出符合要求的 JSON。');
+		const start = section.indexOf('```json') + '```json'.length;
+		const end = section.lastIndexOf('```');
+
+		return JSON.parse(section.slice(start, end)) as Record<string, unknown>[];
+	}
+
+	function build(submissionsToUse: Submission[] = submissions) {
+		return buildAnalysisMessages({
+			submissions: submissionsToUse,
+			stats: computeStats(submissionsToUse),
+			profile: null,
+			kb: knowledgeBase,
+		});
+	}
+
+	it('不出现 submitId 字段', () => {
+		const userContent = build()[1].content;
+
+		expect(userContent).not.toContain('submitId');
+	});
+
+	it('每条提交带一个 pseudonym，其余字段保留', () => {
+		const records = submissionRecordsOf(build());
+
+		expect(records).toHaveLength(submissions.length);
+
+		for (const record of records) {
+			expect(record.pseudonym).toMatch(/^S[0-9a-f]{12}$/);
+			expect(record).not.toHaveProperty('submitId');
+		}
+
+		expect(records.map((record) => record.submitStatus)).toStrictEqual(['WA', 'AC']);
+		expect(records.map((record) => record.submitScore)).toStrictEqual([30, 100]);
+		expect(records.map((record) => record.submitTime)).toStrictEqual([
+			'2025-11-12T12:00:00.000Z',
+			'2025-11-13T12:00:00.000Z',
+		]);
+		expect(records.map((record) => record.problem)).toStrictEqual([
+			{ platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1 },
+			{ platform: 'Luogu', id: 'P1002', name: '过河卒', difficulty: 2 },
+		]);
+	});
+
+	it('小节内说明 pseudonym 的含义，且 system 规则禁止把它当真实编号', () => {
+		const messages = build();
+
+		expect(messages[1].content).toContain('pseudonym 是本地生成的伪 ID');
+		expect(messages[0].content).toContain('pseudonym');
+		expect(messages[0].content).toContain('不要猜测或编造真实编号');
+	});
+
+	it('同一批提交生成的 pseudonym 稳定，新增提交不影响旧伪 ID', () => {
+		const before = submissionRecordsOf(build()).map((record) => record.pseudonym);
+		const grown: Submission[] = [
+			...submissions,
+			{
+				platform: 'Luogu',
+				submitId: 0,
+				submitTime: new Date('2025-11-11T12:00:00.000Z'),
+				submitStatus: 'AC',
+				submitScore: 100,
+				submitContest: null,
+				problem: {
+					platform: 'Luogu',
+					id: 'P1000',
+					name: '更早的题',
+					difficulty: 1,
+				},
+			},
+		];
+		const after = submissionRecordsOf(build(grown)).map((record) => record.pseudonym);
+
+		expect(after).toHaveLength(3);
+
+		for (const pseudonym of before) {
+			expect(after).toContain(pseudonym);
+		}
 	});
 });
 

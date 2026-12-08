@@ -1,5 +1,6 @@
-import { useId, useMemo } from 'react'
+import { useId, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
+import { CONSULT_PROMPT_VERSION, buildConsultMessages } from '../analysis/consult-prompt'
 import { PROMPT_VERSION, buildAnalysisMessages } from '../analysis/prompt'
 import type { ChatMessage } from '../analysis/client'
 import { computeStats } from '../domain/stats'
@@ -9,6 +10,8 @@ import { resolveAnalysisParams } from './analysis-params'
 import { contextBudgetBounds } from './model-catalog'
 import { useSettings } from './hooks/useSettings'
 import { db, PROFILE_RECORD_ID } from './storage/db'
+
+type PreviewMode = 'analysis' | 'consult'
 
 /** 粗估：按字符数 / 4 计，仅用于判断量级 */
 function estimateTokens(text: string): number {
@@ -22,19 +25,29 @@ function findContent(messages: readonly ChatMessage[], role: ChatMessage['role']
 /**
  * Prompt 检查器：只读展示「当前真实输入」组装出的完整提示词。
  *
- * 数据全部现读：db 里的全量提交记录 + 现算统计 + 库里的画像 + 内置知识库，
- * 因此这里看到的内容就是下一次点「生成分析」时（除上一轮结果外）会发给模型的内容。
+ * 数据全部现读：db 里的提交记录 + 现算统计 + 库里的画像 + 本地题单 + 内置知识库，
+ * 因此这里看到的内容就是下一次调用时（除历史轮次外）会发给模型的内容。
  * 提交记录正文在渲染层折叠为摘要，原始字符数仍按真实内容统计。
+ *
+ * 两种模式都支持：咨询模式需要先填一个问题——检索命中情况只有拿到问题才知道，
+ * 而这是咨询质量的主要变量，不该只能靠真实调用去试。
  */
 export function PromptInspectorPanel() {
   const titleId = useId()
+  const queryId = useId()
   const { settings } = useSettings()
+  const [mode, setMode] = useState<PreviewMode>('analysis')
+  const [query, setQuery] = useState('')
 
   const source = useLiveQuery(async () => {
-    const submissions = await db.submissions.toArray()
-    const profile = (await db.profile.get(PROFILE_RECORD_ID)) ?? null
+    const [submissions, profile, lists, latestLog] = await Promise.all([
+      db.submissions.toArray(),
+      db.profile.get(PROFILE_RECORD_ID),
+      db.problemLists.toArray(),
+      db.analysisLog.orderBy('createdAt').reverse().first(),
+    ])
 
-    return { submissions, profile }
+    return { submissions, profile: profile ?? null, lists, latestAnalysis: latestLog?.result ?? null }
   }, [])
 
   const preview = useMemo(() => {
@@ -42,15 +55,32 @@ export function PromptInspectorPanel() {
       return null
     }
 
+    const trimmedQuery = query.trim()
+
+    if (mode === 'consult' && trimmedQuery === '') {
+      return null
+    }
+
     const stats = computeStats(source.submissions)
     const params = resolveAnalysisParams(settings)
-    const messages = buildAnalysisMessages({
-      submissions: source.submissions,
-      stats,
-      profile: source.profile,
-      kb: knowledgeBase,
-      contextBudget: params.contextBudget,
-    })
+    const messages = mode === 'consult'
+      ? buildConsultMessages({
+        query: trimmedQuery,
+        submissions: source.submissions,
+        stats,
+        profile: source.profile,
+        kb: knowledgeBase,
+        lists: source.lists,
+        latestAnalysis: source.latestAnalysis,
+        contextBudget: params.contextBudget,
+      }).messages
+      : buildAnalysisMessages({
+        submissions: source.submissions,
+        stats,
+        profile: source.profile,
+        kb: knowledgeBase,
+        contextBudget: params.contextBudget,
+      }).messages
 
     const systemContent = findContent(messages, 'system')
     const userContent = findContent(messages, 'user')
@@ -64,8 +94,12 @@ export function PromptInspectorPanel() {
       budget: params.contextBudget,
       budgetMax: contextBudgetBounds(params.spec).max,
       specKnown: params.spec.known,
+      promptLabel: mode === 'consult'
+        ? `CONSULT_PROMPT_VERSION ${CONSULT_PROMPT_VERSION}`
+        : `PROMPT_VERSION ${PROMPT_VERSION}`,
+      messageCount: messages.length,
     }
-  }, [source, settings])
+  }, [source, settings, mode, query])
 
   const profileLabel = source === undefined
     ? '读取中'
@@ -80,21 +114,63 @@ export function PromptInspectorPanel() {
       <h2 id={titleId}>Prompt 检查器</h2>
 
       <p className="inspector-note">
-        用当前库里的真实数据调用 prompt 组装，只读展示将要发送给模型的内容。提交记录正文在渲染层折叠为摘要，避免渲染上千条记录。
+        用当前库里的真实数据调用 prompt 组装，只读展示将要发送给模型的内容。提交记录正文在渲染层折叠为摘要，避免渲染上千条记录。体检模式不含上一轮结果，咨询模式不含历史轮次。
       </p>
 
-      {source === undefined || preview === null ? (
+      <fieldset className="inspector-modes">
+        <legend>预览模式</legend>
+        <label>
+          <input
+            type="radio"
+            name="inspector-mode"
+            checked={mode === 'analysis'}
+            onChange={() => setMode('analysis')}
+          />
+          <span>体检（全量提交 + 难度带展开）</span>
+        </label>
+        <label>
+          <input
+            type="radio"
+            name="inspector-mode"
+            checked={mode === 'consult'}
+            onChange={() => setMode('consult')}
+          />
+          <span>咨询（按问题检索）</span>
+        </label>
+      </fieldset>
+
+      {mode === 'consult' && (
+        <>
+          <label className="inspector-label" htmlFor={queryId}>
+            预览用的问题
+          </label>
+          <input
+            id={queryId}
+            className="inspector-input"
+            type="text"
+            value={query}
+            placeholder="例如：线段树学完了，接下来做什么应用"
+            onChange={(event) => setQuery(event.currentTarget.value)}
+          />
+        </>
+      )}
+
+      {source === undefined ? (
         <p className="inspector-empty" role="status" aria-live="polite">
           正在读取本地数据…
+        </p>
+      ) : preview === null ? (
+        <p className="inspector-empty" role="status" aria-live="polite">
+          填一个问题后展示咨询模式将要发送的内容。
         </p>
       ) : (
         <>
           <p className="inspector-meta">
-            {`提交 ${source.submissions.length} 条 · 画像 ${profileLabel} · PROMPT_VERSION ${PROMPT_VERSION} · KB ${KB_VERSION.slice(0, 8)}`}
+            {`提交 ${source.submissions.length} 条 · 题单 ${source.lists.length} 个 · 画像 ${profileLabel} · ${preview.promptLabel} · KB ${KB_VERSION.slice(0, 8)}`}
           </p>
 
           <p className="inspector-meta">
-            {`注入预算 ${preview.budget.toLocaleString('en-US')} / 上限 ${preview.budgetMax.toLocaleString('en-US')} token`}
+            {`注入预算 ${preview.budget.toLocaleString('en-US')} / 上限 ${preview.budgetMax.toLocaleString('en-US')} token · 共 ${preview.messageCount} 条消息`}
             {preview.specKnown ? '' : '（目录暂无该模型规格，按保守默认值推导）'}
           </p>
 
