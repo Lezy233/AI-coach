@@ -1,4 +1,5 @@
 import type { AnalysisResult } from '../domain/analysis';
+import type { AdviceLedgerEntry } from '../domain/advice-ledger';
 import type { ConsultCandidate, ConsultResult } from '../domain/consult';
 import type { KnowledgeBase } from '../domain/kb';
 import { computeListProgress, type ListProgress } from '../domain/list-progress';
@@ -6,14 +7,27 @@ import type { ProblemList } from '../domain/problem-list';
 import type { UserProfile } from '../domain/profile';
 import type { SubmissionStats } from '../domain/stats';
 import type { Submission } from '../domain/submission';
-import { redactSubmissions } from './anonymize';
+import { redactSubmission, redactSubmissions } from './anonymize';
+import {
+	EXPANSION_BUDGET_RATIO,
+	buildBudgetReport,
+	estimateTokens,
+	pickWithinBudget,
+	resolveVariableBudget,
+	type BudgetReport,
+} from './budget';
 import type { ChatMessage } from './client';
 import { retrieveKb, type KbRetrieval } from './kb-retrieve';
 import {
+	buildAdviceLedgerSection,
+	buildGoalSection,
 	buildKnowledgeBaseSection,
 	buildProfileSection,
 	buildStatsSection,
 } from './prompt';
+import { pickRecentSubmissions } from './submission-window';
+
+export { pickRecentSubmissions };
 
 /**
  * 咨询模式（用户随时提问）的 prompt 组装。
@@ -28,13 +42,14 @@ import {
  * 所以这两个集合与 `messages` 由同一次调用产出，调用方不得各自重算。
  */
 
-export const CONSULT_PROMPT_VERSION = 2;
+export const CONSULT_PROMPT_VERSION = 5;
 
 /**
- * 咨询注入的最近提交条数。
+ * 咨询注入的最近提交条数**上限**。
  *
  * 按用户自述的量级（每天最多 10 题、其中有效五六道）取 60 条，约覆盖一到两周，
  * 足够回答「最近在练什么」；更早的趋势由「统计数据」小节承担。
+ * 注入预算不足时会在这个上限之下继续收紧（见 `budget.ts`）。
  */
 export const CONSULT_RECENT_SUBMISSIONS = 60;
 
@@ -62,6 +77,12 @@ export type BuildConsultMessagesInput = {
 	history?: readonly ConsultHistoryTurn[];
 	/** 最近一次体检结果，作为长期记忆的背景注入 */
 	latestAnalysis?: AnalysisResult | null;
+	/** 已给建议台账：避免在回答里把体检已经提过的建议再端一遍 */
+	adviceLedger?: readonly AdviceLedgerEntry[];
+	/**
+	 * 注入预算（token），覆盖整个 user content 与历史轮次。
+	 * 未设置时不裁剪（提交记录仍受 `CONSULT_RECENT_SUBMISSIONS` 上限约束）。
+	 */
 	contextBudget?: number;
 };
 
@@ -73,6 +94,8 @@ export type ConsultAssembly = {
 	kbIds: Map<string, 'tip' | 'pack'>;
 	/** 注入摘要，落库与界面展示用 */
 	inputSummary: string;
+	/** 本次注入的预算核算结果；调用方据此在发请求前拦截超预算的情况 */
+	budget: BudgetReport;
 };
 
 const SYSTEM_PROMPT = [
@@ -106,26 +129,16 @@ const SYSTEM_PROMPT = [
 	'- 如果提供了用户画像：称呼用户时使用 displayName（为空则用 "你"），并结合其中声明的水平定位、专攻方向、短期与长期目标以及补充说明。',
 	'- 画像里的「每周可投入题量」是推荐量的上限：推荐的题目数量不要明显超出它，除非明确说明这是可选的加练。',
 	'- 输入里的提交记录只有最近一部分：判断长期趋势请依据「统计数据」，不要把没注入的记录当成不存在。',
+	'- 「训练目标与平台策略」决定平台广度与是否建议打比赛：目标是蓝桥杯这类省赛/校赛时，不要把「换平台」「去打比赛」当成建议；目标是 XCPC 时，缺参赛经历就要直说。',
+	'- 「已给过的建议」里的条目默认不要在 reply 里重复；用户问的就是那条建议时除外。',
+	'- 「统计数据」里的 contest 维度只覆盖能判定比赛与否的平台；undeterminedPlatforms 里的平台无法判断是否打过比赛，不要据此断言。',
+	'- 「统计数据」里的 codeHabit 只来自提交列表的元数据（语言与源码字节数），**不含任何源码**：不要据此断言用户压行、命名随意或缺少注释。codeLength 的单位是字节，与题目难度强相关，跨题跨平台都不可比；platformsWithoutMetrics 表示没有数据，不表示用户只用一种语言。',
 	'- 信息不足时，先在 reply 里说明缺什么、建议用户补充什么，不要靠编造填满。',
 ].join('\n');
 
 /** 标题行是 `PromptInspectorPanel` 折叠逻辑的锚点，改动需同步 `prompt-preview.ts` */
 function recentSubmissionsHeading(injected: number, total: number): string {
 	return `## 最近提交记录（${injected} 条 / 共 ${total} 条）`;
-}
-
-/** 按提交时间取最近 N 条；同一时刻按平台与提交编号兜底，保证结果稳定可复现 */
-export function pickRecentSubmissions(
-	submissions: readonly Submission[],
-	limit: number = CONSULT_RECENT_SUBMISSIONS,
-): Submission[] {
-	return [...submissions]
-		.sort((left, right) => (
-			right.submitTime.getTime() - left.submitTime.getTime()
-			|| left.platform.localeCompare(right.platform)
-			|| left.submitId - right.submitId
-		))
-		.slice(0, Math.max(0, limit));
 }
 
 export function buildRecentSubmissionsSection(
@@ -135,7 +148,9 @@ export function buildRecentSubmissionsSection(
 	if (submissions.length === 0) {
 		return [
 			recentSubmissionsHeading(0, total),
-			'本机还没有提交记录：本次咨询只能依据知识库、题单进度与用户描述作答，不要假设用户做过哪些题。',
+			total === 0
+				? '本机还没有提交记录：本次咨询只能依据知识库、题单进度与用户描述作答，不要假设用户做过哪些题。'
+				: '本次注入预算不足以容纳任何提交记录：只能依据知识库、题单进度与用户描述作答，不要假设用户做过哪些题。',
 			'',
 		];
 	}
@@ -308,6 +323,7 @@ export function buildConsultMessages({
 	lists = [],
 	history = [],
 	latestAnalysis = null,
+	adviceLedger = [],
 	contextBudget,
 }: BuildConsultMessagesInput): ConsultAssembly {
 	const trimmed = query.trim();
@@ -316,11 +332,44 @@ export function buildConsultMessages({
 		throw new Error('咨询问题不能为空');
 	}
 
-	const retrieval = retrieveKb({ kb, stats, query: trimmed, contextBudget });
-	const recent = pickRecentSubmissions(submissions);
+	const recentHistory = history.slice(-CONSULT_HISTORY_TURNS);
 	const progressEntries = collectListProgress(lists, submissions);
 	const listSection = buildListProgressSection(progressEntries);
 	const candidates = new Map<string, ConsultCandidate>();
+
+	// 固定成本：问题、画像、目标、统计、题单进度、最近体检、台账、收尾指令与历史轮次。
+	// 它们都不可裁剪，先量出来扣掉，剩下的才轮到题单展开与提交记录。
+	const fixedGroups = [
+		buildQuestionSection(trimmed),
+		buildProfileSection(profile),
+		buildGoalSection(profile, [...new Set(submissions.map((item) => item.platform))].sort(
+			(left, right) => (left < right ? -1 : left > right ? 1 : 0),
+		)),
+		buildStatsSection(stats),
+		listSection.lines,
+		buildLatestAnalysisSection(latestAnalysis),
+		buildAdviceLedgerSection(adviceLedger),
+		['请只回答「本次咨询的问题」，并只输出符合要求的 JSON。'],
+	];
+	const historyTokens = recentHistory.reduce(
+		(sum, turn) => sum
+			+ estimateTokens(turn.question)
+			+ estimateTokens(historyAssistantContent(turn.result)),
+		0,
+	);
+	const fixedTokens = estimateTokens(SYSTEM_PROMPT)
+		+ historyTokens
+		+ fixedGroups.reduce((sum, lines) => sum + estimateTokens(lines.join('\n')), 0);
+	const variableBudget = resolveVariableBudget(contextBudget, fixedTokens);
+
+	const retrieval = retrieveKb({
+		kb,
+		stats,
+		query: trimmed,
+		expansionBudget: variableBudget === null
+			? undefined
+			: variableBudget * EXPANSION_BUDGET_RATIO,
+	});
 
 	collectKbCandidates(retrieval, candidates);
 
@@ -330,20 +379,30 @@ export function buildConsultMessages({
 		}
 	}
 
-	const recentSection = buildRecentSubmissionsSection(recent, submissions.length);
+	const kbLines = buildKnowledgeBaseSection(retrieval);
+	const recentBudget = variableBudget === null
+		? null
+		: Math.max(0, variableBudget - estimateTokens(kbLines.join('\n')));
+	const recent = pickWithinBudget(
+		pickRecentSubmissions(submissions, CONSULT_RECENT_SUBMISSIONS),
+		recentBudget,
+		(submission) => estimateTokens(JSON.stringify(redactSubmission(submission))) + 1,
+	);
+
 	const userContent = [
-		...buildQuestionSection(trimmed),
-		...buildProfileSection(profile),
-		...buildKnowledgeBaseSection(retrieval),
-		...buildStatsSection(stats),
-		...recentSection,
-		...listSection.lines,
-		...buildLatestAnalysisSection(latestAnalysis),
-		'请只回答「本次咨询的问题」，并只输出符合要求的 JSON。',
+		...fixedGroups[0],
+		...fixedGroups[1],
+		...fixedGroups[2],
+		...kbLines,
+		...fixedGroups[3],
+		...buildRecentSubmissionsSection(recent, submissions.length),
+		...fixedGroups[4],
+		...fixedGroups[5],
+		...fixedGroups[6],
+		...fixedGroups[7],
 	].join('\n');
 
 	const messages: ChatMessage[] = [{ role: 'system', content: SYSTEM_PROMPT }];
-	const recentHistory = history.slice(-CONSULT_HISTORY_TURNS);
 
 	for (const turn of recentHistory) {
 		messages.push({ role: 'user', content: turn.question });
@@ -365,5 +424,11 @@ export function buildConsultMessages({
 		candidates,
 		kbIds: collectKbIds(kb),
 		inputSummary,
+		budget: buildBudgetReport({
+			budget: contextBudget,
+			messages,
+			injectedSubmissions: recent.length,
+			totalSubmissions: submissions.length,
+		}),
 	};
 }

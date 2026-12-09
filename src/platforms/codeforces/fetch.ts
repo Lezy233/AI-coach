@@ -194,6 +194,17 @@ function readContest(raw: Record<string, unknown>): Record<string, unknown> | nu
 	return Object.keys(contest).length > 0 ? contest : null;
 }
 
+/**
+ * 字节 → KB。
+ *
+ * 领域模型统一用 KB（洛谷、牛客原生就是 KB），因此 Codeforces 的字节数必须换算。
+ * 取整而非保留小数：内存占用本身是量级指标，1.5KB 的精度没有意义，
+ * 还会让统计里的分位数出现无意义的长小数。
+ */
+function toKilobytes(bytes: number | null): number | null {
+	return bytes === null ? null : Math.round(bytes / 1024);
+}
+
 type ParsedStatus =
 	| { kind: "submission"; submission: Submission }
 	/** 判题中 / 尚未开始判题：不落库，留待下次同步 */
@@ -268,6 +279,16 @@ function parseStatusItem(raw: unknown, id: number): ParsedStatus {
 				name,
 				difficulty: readNumber(problem, "rating"),
 				tags: readProblemTags(problem),
+			},
+			metrics: {
+				// 契约标注为展示串而非稳定枚举（形如 "C++23 (GCC 14-64, msys2)"），
+				// 原样保留：编译器版本本身有诊断价值
+				language: readString(raw, "programmingLanguage"),
+				timeMs: readNumber(raw, "timeConsumedMillis"),
+				// 契约 §2：memoryConsumedBytes 单位是**字节**，领域模型统一用 KB
+				memoryKb: toKilobytes(readNumber(raw, "memoryConsumedBytes")),
+				// Codeforces 列表层不提供源码长度
+				codeLength: null,
 			},
 		},
 	};

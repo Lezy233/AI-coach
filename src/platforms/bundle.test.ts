@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EMPTY_SUBMISSION_METRICS } from "../domain/submission";
 import luogu10086 from "../test/fixtures/luogu-10086.json";
 import luogu10087 from "../test/fixtures/luogu-10087.json";
 import luogu10088 from "../test/fixtures/luogu-10088.json";
@@ -26,6 +27,8 @@ describe("parseImportedSubmissions", () => {
         difficulty: null,
         tags: [],
       },
+      // 旧版导出包没有 metrics：缺失归一为四个 null，而不是整包拒绝
+      metrics: EMPTY_SUBMISSION_METRICS,
     });
     expect(submissions.at(-1)).toStrictEqual({
       platform: "Luogu",
@@ -41,6 +44,8 @@ describe("parseImportedSubmissions", () => {
         difficulty: null,
         tags: [],
       },
+      // 旧版导出包没有 metrics：缺失归一为四个 null，而不是整包拒绝
+      metrics: EMPTY_SUBMISSION_METRICS,
     });
     expect(submissions.every(({ submitTime }) => submitTime instanceof Date))
       .toBe(true);

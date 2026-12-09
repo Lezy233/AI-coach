@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Submission } from "../../domain/submission";
+import { EMPTY_SUBMISSION_METRICS } from "../../domain/submission";
 import { isPlatformFetchError } from "../fetch-types";
 import { CODEFORCES_PAGE_SIZE } from "./contract";
 import { codeforcesCursor, fetchCodeforcesSubmissions } from "./fetch";
@@ -81,6 +82,7 @@ function knownSubmission(submitId: number): Submission {
 		submitScore: null,
 		submitContest: null,
 		problem: { platform: "Codeforces", id: "1A", name: "Theatre Square", difficulty: 800, tags: [] },
+		metrics: EMPTY_SUBMISSION_METRICS,
 	};
 }
 

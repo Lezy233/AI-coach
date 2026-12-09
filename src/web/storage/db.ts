@@ -119,6 +119,21 @@ class AppDatabase extends Dexie {
 			.upgrade(async (tx) => {
 				await tx.table('analysisLog').clear();
 			});
+		// v7：画像新增结构化训练目标 `goal`。缺字段时 prompt 会渲染出 `undefined`，
+		// 备份包也会因收窄失败而整包拒绝，因此升级时清空画像——与 v5 同一理由。
+		// 「重做旧题」类目的删除不影响任何表：历史记录经 isCatalog 会自动降级为 other
+		this.version(7)
+			.stores({
+				submissions: '[platform+submitId]',
+				analysisLog: '++id, createdAt',
+				platformAccounts: 'platform',
+				profile: 'id',
+				problemLists: 'id',
+				consultLog: '++id, createdAt, sessionId',
+			})
+			.upgrade(async (tx) => {
+				await tx.table('profile').clear();
+			});
 	}
 }
 

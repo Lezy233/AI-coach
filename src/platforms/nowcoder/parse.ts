@@ -140,7 +140,42 @@ function parseRow(row: Element): Submission {
 			difficulty: null,
 			tags: [],
 		},
+		metrics: readMetrics(cells),
 	};
+}
+
+/**
+ * 读执行特征列。
+ *
+ * 契约 §A 的表头固定 9 列，按 `cells` 的**零基下标**（与本文件其余取值一致）：
+ * `cells[4]` 运行时间(ms) / `cells[5]` 使用内存(KB) / `cells[6]` 代码长度(字节) /
+ * `cells[7]` 使用语言。契约文档里的 `td[1]…td[9]` 是一基编号，勿混用。
+ *
+ * 契约注明 CE/RE 的耗时可能为 `0`——那是真实的 0 而非缺失，因此只把
+ * 「非数字 / 空串」归一为 null，不把 0 当成缺失。
+ */
+function readMetrics(cells: Element[]): Submission["metrics"] {
+	const language = cellText(cells[7]);
+
+	return {
+		language: language === "" ? null : language,
+		timeMs: readCellNumber(cells[4]),
+		memoryKb: readCellNumber(cells[5]),
+		codeLength: readCellNumber(cells[6]),
+	};
+}
+
+/** 单元格文本 → 数字；空串或非数字归一为 null，0 是有效值 */
+function readCellNumber(cell: Element | undefined): number | null {
+	const text = cellText(cell);
+
+	if (text === "") {
+		return null;
+	}
+
+	const value = Number(text);
+
+	return Number.isFinite(value) ? value : null;
 }
 
 /**

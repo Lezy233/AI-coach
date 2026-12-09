@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Submission } from "./submission";
+import { EMPTY_SUBMISSION_METRICS, type Submission } from "./submission";
 import { computeStats } from "./stats";
 
 function makeSubmission(overrides: Partial<Submission>): Submission {
@@ -17,6 +17,7 @@ function makeSubmission(overrides: Partial<Submission>): Submission {
       difficulty: null,
       tags: [],
     },
+    metrics: EMPTY_SUBMISSION_METRICS,
     ...overrides,
   };
 }
@@ -65,6 +66,8 @@ describe("computeStats", () => {
       byDay: {},
       acceptedByDifficulty: [],
       acceptedByTag: [],
+      contest: { byPlatform: [], undeterminedPlatforms: [] },
+      codeHabit: { byPlatform: [], platformsWithoutMetrics: [] },
     });
   });
 
@@ -97,6 +100,25 @@ describe("computeStats", () => {
       },
       acceptedByDifficulty: [],
       acceptedByTag: [],
+      // 夹具里都是洛谷练习提交：可判定，但确实没打比赛
+      contest: {
+        byPlatform: [
+          {
+            platform: "Luogu",
+            inContestSubmissions: 0,
+            virtualSubmissions: 0,
+            acceptedInContest: 0,
+            practiceSubmissions: 5,
+            contests: 0,
+            virtualContests: 0,
+            contestProblems: 0,
+            lastContestDate: null,
+          },
+        ],
+        undeterminedPlatforms: [],
+      },
+      // 夹具的 metrics 全空：洛谷出现在「无执行特征」名单里
+      codeHabit: { byPlatform: [], platformsWithoutMetrics: ["Luogu"] },
     });
   });
 
@@ -241,5 +263,116 @@ describe("computeStats", () => {
       accepted: 1,
       acceptedRate: 0.5,
     });
+  });
+});
+
+describe("比赛参与统计", () => {
+  it("洛谷赛内提交按比赛 id 归并成场次，赛后补题计入练习", () => {
+    const inContest = {
+      id: 212015,
+      startTime: 1730883049,
+      endTime: 1736780400,
+      name: "NOV13",
+    };
+    const submissions = [
+      makeSubmission({
+        submitId: 1,
+        submitStatus: "AC",
+        submitTime: new Date("2024-11-14T04:00:00.000Z"),
+        submitContest: inContest,
+        problem: { platform: "Luogu", id: "U501270", name: "A", difficulty: null, tags: [] },
+      }),
+      makeSubmission({
+        submitId: 2,
+        submitStatus: "WA",
+        submitTime: new Date("2024-11-14T04:10:00.000Z"),
+        submitContest: inContest,
+        problem: { platform: "Luogu", id: "U501271", name: "B", difficulty: null, tags: [] },
+      }),
+      // 同一场比赛的赛后补题：不计场次，也不计赛内提交
+      makeSubmission({
+        submitId: 3,
+        submitStatus: "AC",
+        submitTime: new Date("2025-01-14T04:00:00.000Z"),
+        submitContest: inContest,
+        problem: { platform: "Luogu", id: "U501270", name: "A", difficulty: null, tags: [] },
+      }),
+    ];
+
+    expect(computeStats(submissions).contest).toStrictEqual({
+      byPlatform: [
+        {
+          platform: "Luogu",
+          inContestSubmissions: 2,
+          virtualSubmissions: 0,
+          acceptedInContest: 1,
+          practiceSubmissions: 1,
+          contests: 1,
+          virtualContests: 0,
+          contestProblems: 2,
+          lastContestDate: formatLocalDate(new Date("2024-11-14T04:10:00.000Z")),
+        },
+      ],
+      undeterminedPlatforms: [],
+    });
+  });
+
+  it("Codeforces 的 VP 单独计数，且与正式赛区分场次", () => {
+    const submissions = [
+      makeSubmission({
+        submitId: 1,
+        platform: "Codeforces",
+        submitStatus: "AC",
+        submitContest: { contestId: 1900, participantType: "CONTESTANT" },
+        problem: { platform: "Codeforces", id: "1900A", name: "A", difficulty: 800, tags: [] },
+      }),
+      makeSubmission({
+        submitId: 2,
+        platform: "Codeforces",
+        submitStatus: "AC",
+        submitContest: { contestId: 1901, participantType: "VIRTUAL" },
+        problem: { platform: "Codeforces", id: "1901A", name: "B", difficulty: 900, tags: [] },
+      }),
+      makeSubmission({
+        submitId: 3,
+        platform: "Codeforces",
+        submitStatus: "WA",
+        submitContest: { contestId: 1900, participantType: "PRACTICE" },
+        problem: { platform: "Codeforces", id: "1900B", name: "C", difficulty: 1000, tags: [] },
+      }),
+    ];
+
+    expect(computeStats(submissions).contest.byPlatform).toStrictEqual([
+      {
+        platform: "Codeforces",
+        inContestSubmissions: 2,
+        virtualSubmissions: 1,
+        acceptedInContest: 2,
+        practiceSubmissions: 1,
+        contests: 2,
+        virtualContests: 1,
+        contestProblems: 2,
+        lastContestDate: formatLocalDate(submissions[1].submitTime),
+      },
+    ]);
+  });
+
+  it("无法判定比赛与否的平台单列盲区，不计入任何计数", () => {
+    const submissions = [
+      makeSubmission({
+        submitId: 1,
+        platform: "AtCoder",
+        submitContest: { contestId: "abc300" },
+        problem: { platform: "AtCoder", id: "abc300_a", name: "A", difficulty: null, tags: [] },
+      }),
+      makeSubmission({ submitId: 2 }),
+    ];
+
+    const { contest } = computeStats(submissions);
+
+    expect(contest.undeterminedPlatforms).toStrictEqual(["AtCoder"]);
+    // AtCoder 既不进 byPlatform 也不被算成练习提交
+    expect(contest.byPlatform.map((item) => item.platform)).toStrictEqual(["Luogu"]);
+    expect(contest.byPlatform[0].practiceSubmissions).toBe(1);
   });
 });

@@ -35,6 +35,7 @@ const cases: { name: string; record: unknown; expected: Submission }[] = [
         difficulty: 3,
         tags: [],
       },
+      metrics: { language: "C++20", timeMs: 433, memoryKb: 8436, codeLength: 1796 },
     },
   },
   {
@@ -54,6 +55,7 @@ const cases: { name: string; record: unknown; expected: Submission }[] = [
         difficulty: 1,
         tags: [],
       },
+      metrics: { language: "C++20", timeMs: 105, memoryKb: 1816, codeLength: 841 },
     },
   },
   {
@@ -73,6 +75,7 @@ const cases: { name: string; record: unknown; expected: Submission }[] = [
         difficulty: 2,
         tags: [],
       },
+      metrics: { language: "PyPy 3", timeMs: 321, memoryKb: 34120, codeLength: 969 },
     },
   },
   {
@@ -92,6 +95,7 @@ const cases: { name: string; record: unknown; expected: Submission }[] = [
         difficulty: 4,
         tags: [],
       },
+      metrics: { language: "C++20", timeMs: 0, memoryKb: 0, codeLength: 2039 },
     },
   },
   {
@@ -111,6 +115,7 @@ const cases: { name: string; record: unknown; expected: Submission }[] = [
         difficulty: 4,
         tags: [],
       },
+      metrics: { language: "C++20", timeMs: 0, memoryKb: 0, codeLength: 2039 },
     },
   },
   {
@@ -130,6 +135,7 @@ const cases: { name: string; record: unknown; expected: Submission }[] = [
         difficulty: 3,
         tags: [],
       },
+      metrics: { language: "C++20", timeMs: 433, memoryKb: 8436, codeLength: 1796 },
     },
   },
   {
@@ -149,6 +155,7 @@ const cases: { name: string; record: unknown; expected: Submission }[] = [
         difficulty: 1,
         tags: [],
       },
+      metrics: { language: "C++20", timeMs: 104, memoryKb: 1072, codeLength: 837 },
     },
   },
   {
@@ -173,6 +180,7 @@ const cases: { name: string; record: unknown; expected: Submission }[] = [
         difficulty: 1,
         tags: [],
       },
+      metrics: { language: "C++20", timeMs: 18, memoryKb: 636, codeLength: 995 },
     },
   },
 ];
@@ -223,7 +231,8 @@ describe("parseSubmissionsPage", () => {
           name: "Different Subsets For All Tuples",
           difficulty: 5,
           tags: [],
-        },
+      },
+      metrics: { language: "C++20", timeMs: 0, memoryKb: 0, codeLength: 2665 },
       },
     ]);
   });

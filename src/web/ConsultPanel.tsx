@@ -1,8 +1,10 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { requestChatCompletion } from '../analysis/client'
+import { formatOverBudgetMessage } from '../analysis/budget'
 import { parseConsultResultJson } from '../analysis/consult-parse'
 import { buildConsultMessages } from '../analysis/consult-prompt'
+import { buildAdviceLedger } from '../domain/advice-ledger'
 import type { ConsultProblemRef } from '../domain/consult'
 import { computeStats } from '../domain/stats'
 import { knowledgeBase } from '../kb'
@@ -17,6 +19,9 @@ import { db, PROFILE_RECORD_ID, type ConsultLogEntry } from './storage/db'
 import { readSubmissions } from './submission-store'
 
 type ConsultStatus = 'idle' | 'busy' | 'success' | 'error'
+
+/** 参与「已给建议台账」的历史体检条数；更早的建议对「别重复」没有增量价值 */
+const CONSULT_ADVICE_HISTORY_LIMIT = 12
 
 /** 知识库条目标题：咨询结果只带 id，展示时补上人类可读的名称 */
 const KB_TITLES = new Map<string, string>([
@@ -206,12 +211,20 @@ export function ConsultPanel() {
     setMessage('正在读取本地数据…')
 
     try {
-      const [submissions, profileRecord, lists, latestLog] = await Promise.all([
+      const [submissions, profileRecord, lists, analysisHistory] = await Promise.all([
         readSubmissions(),
         db.profile.get(PROFILE_RECORD_ID),
         db.problemLists.toArray(),
-        db.analysisLog.orderBy('createdAt').reverse().first(),
+        db.analysisLog.orderBy('createdAt').reverse().limit(CONSULT_ADVICE_HISTORY_LIMIT).toArray(),
       ])
+      const latestLog = analysisHistory[0] ?? null
+      // 台账按时间升序：首次/最近日期与「上次跟进状态」都依赖顺序
+      const adviceLedger = buildAdviceLedger(
+        [...analysisHistory].reverse().map((entry) => ({
+          createdAt: entry.createdAt,
+          result: entry.result,
+        })),
+      )
       // 会话 id 在请求前就定好：失败时不落库，id 作废也不影响任何已有记录
       const targetSessionId = currentSession?.sessionId ?? createConsultSessionId()
       const params = resolveAnalysisParams(settings)
@@ -230,8 +243,16 @@ export function ConsultPanel() {
           result: turn.result,
         })) ?? [],
         latestAnalysis: latestLog?.result ?? null,
+        adviceLedger,
         contextBudget: params.contextBudget,
       })
+
+      // 与体检同一条拦截口径：预算核算由组装层给出，拦在发请求之前
+      if (assembly.budget.overBudget) {
+        setStatus('error')
+        setMessage(formatOverBudgetMessage(assembly.budget))
+        return
+      }
 
       const content = await requestChatCompletion(assembly.messages, {
         apiKey,

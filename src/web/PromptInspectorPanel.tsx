@@ -2,6 +2,7 @@ import { useId, useMemo, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import { CONSULT_PROMPT_VERSION, buildConsultMessages } from '../analysis/consult-prompt'
 import { PROMPT_VERSION, buildAnalysisMessages } from '../analysis/prompt'
+import { formatOverBudgetMessage } from '../analysis/budget'
 import type { ChatMessage } from '../analysis/client'
 import { computeStats } from '../domain/stats'
 import { KB_VERSION, knowledgeBase } from '../kb'
@@ -65,7 +66,7 @@ export function PromptInspectorPanel() {
 
     const stats = computeStats(source.submissions)
     const params = resolveAnalysisParams(settings)
-    const messages = mode === 'consult'
+    const assembly = mode === 'consult'
       ? buildConsultMessages({
         query: trimmedQuery,
         submissions: source.submissions,
@@ -75,14 +76,15 @@ export function PromptInspectorPanel() {
         lists: source.lists,
         latestAnalysis: source.latestAnalysis,
         contextBudget: params.contextBudget,
-      }).messages
+      })
       : buildAnalysisMessages({
         submissions: source.submissions,
         stats,
         profile: source.profile,
         kb: knowledgeBase,
         contextBudget: params.contextBudget,
-      }).messages
+      })
+    const messages = assembly.messages
 
     const systemContent = findContent(messages, 'system')
     const userContent = findContent(messages, 'user')
@@ -95,6 +97,7 @@ export function PromptInspectorPanel() {
       userTokens: estimateTokens(userContent),
       budget: params.contextBudget,
       budgetMax: contextBudgetBounds(params.spec).max,
+      report: assembly.budget,
       specKnown: params.spec.known,
       promptLabel: mode === 'consult'
         ? `CONSULT_PROMPT_VERSION ${CONSULT_PROMPT_VERSION}`
@@ -131,7 +134,7 @@ export function PromptInspectorPanel() {
             checked={mode === 'analysis'}
             onChange={() => setMode('analysis')}
           />
-          <span>体检（全量提交 + 难度带展开）</span>
+          <span>体检（按预算注入最近提交 + 难度带展开）</span>
         </label>
         <label>
           <input
@@ -178,6 +181,16 @@ export function PromptInspectorPanel() {
             {`注入预算 ${preview.budget.toLocaleString('en-US')} / 上限 ${preview.budgetMax.toLocaleString('en-US')} token · 共 ${preview.messageCount} 条消息`}
             {preview.specKnown ? '' : '（目录暂无该模型规格，按保守默认值推导）'}
           </p>
+
+          <p className="inspector-meta">
+            {`实际注入提交记录 ${preview.report.injectedSubmissions} / ${preview.report.totalSubmissions} 条 · 估算输入约 ${preview.report.estimatedTokens.toLocaleString('en-US')} token`}
+          </p>
+
+          {preview.report.overBudget && (
+            <p className="inspector-warning" role="alert">
+              {formatOverBudgetMessage(preview.report)}
+            </p>
+          )}
 
           <div className="inspector-blocks">
             <article className="inspector-block">

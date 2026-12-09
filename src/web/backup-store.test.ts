@@ -1,3 +1,4 @@
+import { EMPTY_SUBMISSION_METRICS } from '../domain/submission';
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import { applyBackup, readBackupSource } from "./backup-store";
 import type { BackupConsultTurn, BackupPayload } from "./backup-format";
@@ -98,6 +99,7 @@ function makePayload(): BackupPayload {
     profile: {
       displayName: "猫娘",
       level: "competitive",
+      goal: "xcpc",
       focus: "数据结构",
       shortTermGoal: "CF 1900",
       longTermGoal: "XCPC 银牌",
@@ -113,6 +115,7 @@ function makePayload(): BackupPayload {
         submitStatus: "NAC",
         submitScore: 70,
         submitContest: null,
+        metrics: EMPTY_SUBMISSION_METRICS,
         problem: {
           platform: "Luogu",
           id: "T684526",
@@ -128,6 +131,7 @@ function makePayload(): BackupPayload {
         submitStatus: "AC",
         submitScore: null,
         submitContest: null,
+        metrics: EMPTY_SUBMISSION_METRICS,
         problem: {
           platform: "Codeforces",
           id: "1900D",

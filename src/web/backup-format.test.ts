@@ -1,3 +1,4 @@
+import { EMPTY_SUBMISSION_METRICS } from '../domain/submission';
 import { describe, expect, it } from "vitest";
 import {
   BACKUP_SCHEMA_VERSION,
@@ -13,6 +14,7 @@ const payload: BackupPayload = {
   profile: {
     displayName: "猫娘",
     level: "competitive",
+    goal: "xcpc",
     focus: "图论与数据结构",
     shortTermGoal: "稳定过 CF Div.2 D",
     longTermGoal: "XCPC 银牌",
@@ -29,6 +31,7 @@ const payload: BackupPayload = {
       submitStatus: "NAC",
       submitScore: 70,
       submitContest: null,
+      metrics: EMPTY_SUBMISSION_METRICS,
       problem: {
         platform: "Luogu",
         id: "T684526",
@@ -44,6 +47,7 @@ const payload: BackupPayload = {
       submitStatus: "AC",
       submitScore: null,
       submitContest: { contestId: 1900, index: "D" },
+      metrics: EMPTY_SUBMISSION_METRICS,
       problem: {
         platform: "Codeforces",
         id: "1900D",

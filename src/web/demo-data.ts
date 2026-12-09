@@ -30,26 +30,34 @@ type DemoSubmissionSeed = {
 	daysAgo: number;
 	status: Submission['submitStatus'];
 	score: number | null;
+	/**
+	 * 执行特征。
+	 *
+	 * 示例数据是「演示体检与咨询长什么样」用的，因此必须带上真实的量级：
+	 * 全空的 metrics 会让「代码习惯」小节在演示里渲染成一片空白，
+	 * 用户看不出这个功能存在。数值取洛谷同难度题的常见区间。
+	 */
+	metrics: Submission['metrics'];
 };
 
 const SEEDS: readonly DemoSubmissionSeed[] = [
-	{ id: 'P1048', name: '[NOIP 2005 普及组] 采药', difficulty: 2, daysAgo: 27, status: 'AC', score: 100 },
-	{ id: 'P1996', name: '约瑟夫问题', difficulty: 2, daysAgo: 26, status: 'AC', score: 100 },
-	{ id: 'P1102', name: 'A-B 数对', difficulty: 2, daysAgo: 25, status: 'WA', score: 40 },
-	{ id: 'P1102', name: 'A-B 数对', difficulty: 2, daysAgo: 25, status: 'AC', score: 100 },
-	{ id: 'P1162', name: '填涂颜色', difficulty: 2, daysAgo: 22, status: 'AC', score: 100 },
-	{ id: 'P1824', name: '[USACO05FEB] 进击的奶牛 Aggressive Cows G', difficulty: 2, daysAgo: 21, status: 'AC', score: 100 },
-	{ id: 'P1160', name: '队列安排', difficulty: 3, daysAgo: 18, status: 'TLE', score: 30 },
-	{ id: 'P1160', name: '队列安排', difficulty: 3, daysAgo: 18, status: 'AC', score: 100 },
-	{ id: 'P1219', name: '[USACO1.5] 八皇后 Checker Challenge', difficulty: 3, daysAgo: 15, status: 'AC', score: 100 },
-	{ id: 'P2678', name: '[NOIP 2015 提高组] 跳石头', difficulty: 3, daysAgo: 14, status: 'WA', score: 50 },
-	{ id: 'P1908', name: '逆序对', difficulty: 3, daysAgo: 11, status: 'AC', score: 100 },
-	{ id: 'P1113', name: '[USACO02FEB] 杂务', difficulty: 3, daysAgo: 9, status: 'AC', score: 100 },
-	{ id: 'P4017', name: '最大食物链计数', difficulty: 3, daysAgo: 8, status: 'TLE', score: 60 },
-	{ id: 'P3372', name: '【模板】线段树 1', difficulty: 4, daysAgo: 5, status: 'WA', score: 20 },
-	{ id: 'P3372', name: '【模板】线段树 1', difficulty: 4, daysAgo: 5, status: 'AC', score: 100 },
-	{ id: 'P3373', name: '【模板】线段树 2', difficulty: 4, daysAgo: 3, status: 'WA', score: 10 },
-	{ id: 'P1880', name: '[NOI1995] 石子合并', difficulty: 4, daysAgo: 1, status: 'WA', score: 0 },
+	{ id: 'P1048', name: '[NOIP 2005 普及组] 采药', difficulty: 2, daysAgo: 27, status: 'AC', score: 100, metrics: { language: 'C++20', timeMs: 18, memoryKb: 1612, codeLength: 742 } },
+	{ id: 'P1996', name: '约瑟夫问题', difficulty: 2, daysAgo: 26, status: 'AC', score: 100, metrics: { language: 'C++20', timeMs: 12, memoryKb: 1456, codeLength: 613 } },
+	{ id: 'P1102', name: 'A-B 数对', difficulty: 2, daysAgo: 25, status: 'WA', score: 40, metrics: { language: 'C++20', timeMs: 31, memoryKb: 2104, codeLength: 928 } },
+	{ id: 'P1102', name: 'A-B 数对', difficulty: 2, daysAgo: 25, status: 'AC', score: 100, metrics: { language: 'C++20', timeMs: 29, memoryKb: 2108, codeLength: 951 } },
+	{ id: 'P1162', name: '填涂颜色', difficulty: 2, daysAgo: 22, status: 'AC', score: 100, metrics: { language: 'C++20', timeMs: 24, memoryKb: 1740, codeLength: 1104 } },
+	{ id: 'P1824', name: '[USACO05FEB] 进击的奶牛 Aggressive Cows G', difficulty: 2, daysAgo: 21, status: 'AC', score: 100, metrics: { language: 'C++20', timeMs: 15, memoryKb: 1520, codeLength: 687 } },
+	{ id: 'P1160', name: '队列安排', difficulty: 3, daysAgo: 18, status: 'TLE', score: 30, metrics: { language: 'C++20', timeMs: 1003, memoryKb: 3320, codeLength: 1642 } },
+	{ id: 'P1160', name: '队列安排', difficulty: 3, daysAgo: 18, status: 'AC', score: 100, metrics: { language: 'C++20', timeMs: 46, memoryKb: 3344, codeLength: 1718 } },
+	{ id: 'P1219', name: '[USACO1.5] 八皇后 Checker Challenge', difficulty: 3, daysAgo: 15, status: 'AC', score: 100, metrics: { language: 'C++20', timeMs: 27, memoryKb: 1848, codeLength: 835 } },
+	{ id: 'P2678', name: '[NOIP 2015 提高组] 跳石头', difficulty: 3, daysAgo: 14, status: 'WA', score: 50, metrics: { language: 'C++20', timeMs: 22, memoryKb: 1604, codeLength: 803 } },
+	{ id: 'P1908', name: '逆序对', difficulty: 3, daysAgo: 11, status: 'AC', score: 100, metrics: { language: 'C++20', timeMs: 89, memoryKb: 4892, codeLength: 1426 } },
+	{ id: 'P1113', name: '[USACO02FEB] 杂务', difficulty: 3, daysAgo: 9, status: 'AC', score: 100, metrics: { language: 'C++20', timeMs: 33, memoryKb: 2216, codeLength: 1047 } },
+	{ id: 'P4017', name: '最大食物链计数', difficulty: 3, daysAgo: 8, status: 'TLE', score: 60, metrics: { language: 'C++20', timeMs: 1001, memoryKb: 2980, codeLength: 1290 } },
+	{ id: 'P3372', name: '【模板】线段树 1', difficulty: 4, daysAgo: 5, status: 'WA', score: 20, metrics: { language: 'C++20', timeMs: 137, memoryKb: 9216, codeLength: 2483 } },
+	{ id: 'P3372', name: '【模板】线段树 1', difficulty: 4, daysAgo: 5, status: 'AC', score: 100, metrics: { language: 'C++20', timeMs: 141, memoryKb: 9220, codeLength: 2531 } },
+	{ id: 'P3373', name: '【模板】线段树 2', difficulty: 4, daysAgo: 3, status: 'WA', score: 10, metrics: { language: 'C++20', timeMs: 158, memoryKb: 9472, codeLength: 3086 } },
+	{ id: 'P1880', name: '[NOI1995] 石子合并', difficulty: 4, daysAgo: 1, status: 'WA', score: 0, metrics: { language: 'C++20', timeMs: 74, memoryKb: 3612, codeLength: 1904 } },
 ];
 
 /** 提交编号基线：9e9 以上，远离洛谷（约 2.5e8）与 Codeforces（约 3e7）的真实编号区间 */
@@ -74,6 +82,7 @@ export function buildDemoSubmissions(now: Date = new Date()): Submission[] {
 			// 示例数据是洛谷题，没有平台标签
 			tags: [],
 		},
+		metrics: { ...seed.metrics },
 	}));
 }
 
@@ -104,7 +113,7 @@ export const DEMO_ANALYSIS_RESULT: AnalysisResult = {
 			basis: '近 7 天 P3373 提交 1 次、得分 10；P3372 同一周从 WA 20 分到 AC',
 		},
 		{
-			category: '重做旧题',
+			category: '巩固旧知识点',
 			title: '跳石头与石子合并各补一次正解',
 			detail:
 				'两题都属于「思路对但边界写错」：二分check 的边界取闭区间还是开区间、区间 DP 的断点枚举范围，都需要固定写法。',

@@ -1,4 +1,5 @@
 import { PROMPT_VERSION } from '../analysis/prompt'
+import type { AdviceLedgerEntry } from '../domain/advice-ledger'
 import type { AnalysisResult } from '../domain/analysis'
 import type { UserProfile } from '../domain/profile'
 import type { Submission } from '../domain/submission'
@@ -19,6 +20,13 @@ export type AnalysisFingerprintInput = {
 	 * 同样必填：备份恢复、整体清空都会改变它。
 	 */
 	previousResult: AnalysisResult | null
+	/**
+	 * 已给建议台账。
+	 *
+	 * 它由历次体检派生，会随历史增长而变化——而历史一变，模型「别重复提」的约束也跟着变。
+	 * 不进指纹的话，新增一轮体检后输入看似没变、实际 prompt 已经不同，却仍会复用旧结果。
+	 */
+	adviceLedger: readonly AdviceLedgerEntry[]
 	/**
 	 * 知识库版本，默认取应用内置知识库。
 	 * 只有测试、或将来支持替换知识库时才显式传入——正常路径永远是模块常量，
@@ -44,6 +52,9 @@ function canonicalSubmission(submission: Submission): Record<string, unknown> {
 			// 否则「补了标签却复用旧结果」会让体检看起来没生效
 			tags: submission.problem.tags,
 		},
+		// metrics 不逐条进 prompt，但会聚合成 stats.codeHabit 注入。
+		// 重新同步补回执行特征后 stats 会变，指纹必须跟着变，否则会复用旧结果。
+		metrics: submission.metrics,
 	}
 }
 
@@ -63,6 +74,7 @@ function canonicalProfile(profile: UserProfile | null): Record<string, unknown> 
 	return {
 		displayName: profile.displayName.trim(),
 		level: profile.level,
+		goal: profile.goal,
 		focus: profile.focus.trim(),
 		shortTermGoal: profile.shortTermGoal.trim(),
 		longTermGoal: profile.longTermGoal.trim(),
@@ -84,6 +96,7 @@ export function buildFingerprintPayload({
 	config,
 	profile,
 	previousResult,
+	adviceLedger,
 	kbVersion = KB_VERSION,
 }: AnalysisFingerprintInput): string {
 	const ordered = [...submissions]
@@ -95,8 +108,9 @@ export function buildFingerprintPayload({
 		.map(canonicalSubmission)
 
 	return JSON.stringify({
-		// v4：提交记录新增平台标签，载荷形状变了，旧指纹必须整体失效
-		version: 4,
+		// v6：提交记录新增 metrics（语言 / 耗时 / 内存 / 代码长度），会聚合成
+		// stats.codeHabit 注入 prompt；载荷形状变了，旧指纹必须整体失效
+		version: 6,
 		// 修改 prompt 后必须让 PROMPT_VERSION +1，旧结果才会失效
 		promptVersion: PROMPT_VERSION,
 		// 知识库内任何条目改动都会改变 KB_VERSION，同样让旧结果失效
@@ -113,6 +127,7 @@ export function buildFingerprintPayload({
 		},
 		profile: canonicalProfile(profile),
 		previousResult,
+		adviceLedger,
 		submissions: ordered,
 	})
 }

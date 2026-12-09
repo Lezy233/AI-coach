@@ -52,6 +52,7 @@ function toProfile(record: UserProfileRecord): UserProfile {
 	return {
 		displayName: record.displayName,
 		level: record.level,
+		goal: record.goal,
 		focus: record.focus,
 		shortTermGoal: record.shortTermGoal,
 		longTermGoal: record.longTermGoal,

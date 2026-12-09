@@ -37,6 +37,24 @@ export function submissionPseudonym(submission: Submission): string {
 }
 
 /**
+ * 把单条提交记录转成 prompt 里的脱敏形态。
+ *
+ * 单条导出是预算裁剪的前提：`pickWithinBudget` 需要逐条量出 token 占用，
+ * 才能在超预算时停在正确的那一条上，而不是先序列化全量再截断。
+ */
+export function redactSubmission(submission: Submission): PromptSubmission {
+	return {
+		pseudonym: submissionPseudonym(submission),
+		platform: submission.platform,
+		submitTime: submission.submitTime.toISOString(),
+		submitStatus: submission.submitStatus,
+		submitScore: submission.submitScore,
+		submitContest: submission.submitContest,
+		problem: submission.problem,
+	};
+}
+
+/**
  * 把提交记录转成 prompt 里的脱敏形态。
  *
  * 除 `submitId` → `pseudonym` 外字段一律保留：题目、判定、分数与比赛名都是教练真正需要的信息，
@@ -45,13 +63,5 @@ export function submissionPseudonym(submission: Submission): string {
 export function redactSubmissions(
 	submissions: readonly Submission[],
 ): PromptSubmission[] {
-	return submissions.map((submission) => ({
-		pseudonym: submissionPseudonym(submission),
-		platform: submission.platform,
-		submitTime: submission.submitTime.toISOString(),
-		submitStatus: submission.submitStatus,
-		submitScore: submission.submitScore,
-		submitContest: submission.submitContest,
-		problem: submission.problem,
-	}));
+	return submissions.map(redactSubmission);
 }

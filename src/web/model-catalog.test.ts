@@ -154,6 +154,18 @@ describe('上下文预算与输出上限', () => {
     }
   })
 
+  it('输出上限标成与窗口相同的模型，预算仍为正而不是 0', () => {
+    // 目录里有一批模型把 outputLimit 标成等于 contextLimit。
+    // 直接用 ctx − out 会得到 0，而 0 在下游被当成「没有预算约束」——
+    // 结果这些模型反而既不裁剪提交记录也不收紧题单展开。
+    const degenerate = { ...spec, contextLimit: 1_000_000, outputLimit: 1_000_000 }
+    const bounds = contextBudgetBounds(degenerate)
+
+    expect(bounds.max).toBe(500_000)
+    expect(bounds.default).toBe(250_000)
+    expect(contextBudgetForTier(degenerate, 'full')).toBe(500_000)
+  })
+
   it('auto 档位不返回输出上限（请求体不发 max_tokens）', () => {
     expect(maxTokensForTier(spec)).toBeUndefined()
     expect(maxTokensForTier(spec, 'auto')).toBeUndefined()

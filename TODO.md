@@ -16,4 +16,20 @@
 	- [ ] 为新接入的 5 家服务商补思考档位适配表（当前无适配表，UI 会隐藏该控件而不是给一个不生效的下拉）
 - [x] 题单数据包（`docs/kb/packs/*.md`，见 `docs/kb/README.md`）
 - [x] 教练知识库（技巧条目 + 题单数据包，注入分析 prompt）
-- [ ] 添加响应导出字段: `language` `time` `memory` `sourceCodeLength`
+- [x] 按训练目标分流建议（画像 `goal` 枚举 + `buildGoalSection`；蓝桥杯→洛谷单平台，XCPC→拓宽 CF/AtCoder/牛客并要求打比赛或 VP）
+- [x] 比赛参与统计（`src/domain/contest.ts`：洛谷 `contest` + Codeforces `participantType`；AtCoder/QOJ/牛客标注为无法判定，不当作 0）
+- [x] 建议只提一次（`src/domain/advice-ledger.ts`：已给建议台账进 prompt 与指纹）
+- [x] 删除「重做旧题」类目（新题自然覆盖旧知识点，重做只消耗新鲜感）
+- [x] 添加响应导出字段: `language` `time` `memory` `sourceCodeLength`（落为 `Submission.metrics`，见 `src/domain/code-habit.ts` 与 README「代码习惯（元数据层）」）
+- [ ] 代码风格分析（先调研后实现，见下）
+	- [ ] 调研各平台「本人提交源码」的登录态契约：洛谷 `GET /record/{id}`（`x-lentille-request: content-only`，字段 `currentData.record.sourceCode`）；Codeforces `user.status&includeSources`（仅本人账号，需 apiKey/apiSig 签名，或登录态抓 `/data/submitSource`）；AtCoder `/contests/{c}/submissions/{id}`（需登录，且 `robots.txt` 禁止抓取）；牛客 `view-submission`（需登录）
+	- [ ] 决定抓取范围：建议「每平台最近 3 道**不同题目**，每题取**最后一次 AC**」，而不是「最近 3 次提交」——后者很可能全是同一道题的调试版本
+	- [ ] 做成**独立入口**而非体检的勾选项：体检每周跑、风格是慢变量；且现有 `AnalysisResult` 的 schema 是为题目建议设计的
+	- [ ] token 预算：按 `contextBudget` 夹取并显式降级（拿不到源码的平台要在 prompt 里写明，不得静默当作没有）；开关状态与源码哈希必须进分析指纹
+	- [ ] 评估 token 预算与「只提一次」原则的交互：代码风格问题同样不该每轮重复提
+	- [ ] XCPC 目标下才主动提示开启（队友需要读你的代码来 debug），其余目标不注入源码
+	- [ ] ~~重新设计脱敏层~~：已确认不需要源码级脱敏。CF 提交源码本就公开可查（赛后任何人可看；老账号受信任参与者限制），洛谷 `record/:id` 登录后可读任意 uid。真正需要防的是 API Key 泄露与账号绑定，那是配置层的事，与源码无关
+- [x] 补齐 `contextBudget` 对提交记录小节的约束（预算统一分配 + 按预算注入最近 N 条 + 超预算拦截，见「注入预算」）
+- [ ] AtCoder / QOJ 的比赛判定（当前为盲区）
+	- [ ] AtCoder：拉 `contests.json`（约 1MB）用 `start_epoch_second + duration_second` 做时间窗启发式；需评估赛后补交与 VP 的误判率
+	- [ ] 牛客：`practice-coding` 主通道不带比赛 id，需 `problemId → contestId` 关联或逐场 `status-list&searchUserName`；团队赛提交本就不在个人档案内

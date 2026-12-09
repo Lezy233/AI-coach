@@ -1,9 +1,11 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import type { AnalysisProblemRef, AnalysisResult } from '../domain/analysis'
+import { buildAdviceLedger, type AdviceLedgerEntry } from '../domain/advice-ledger'
 import type { SubmissionStats } from '../domain/stats'
 import { computeStats } from '../domain/stats'
 import { requestChatCompletion } from '../analysis/client'
+import { formatOverBudgetMessage } from '../analysis/budget'
 import { parseAnalysisResultJson } from '../analysis/parse'
 import { buildAnalysisMessages } from '../analysis/prompt'
 import { knowledgeBase } from '../kb'
@@ -26,6 +28,14 @@ import {
 import { readSubmissions } from './submission-store'
 
 type AnalysisStatus = 'idle' | 'busy' | 'success' | 'error'
+
+/**
+ * 参与「已给建议台账」的历史体检条数。
+ *
+ * 台账只需要覆盖最近若干轮：更早的建议早已被后续轮次覆盖或失效，
+ * 全量读出来既浪费也撑大 prompt。
+ */
+const ADVICE_HISTORY_LIMIT = 12
 
 function formatLogDate(value: Date): string {
   return new Intl.DateTimeFormat('zh-CN', {
@@ -226,10 +236,19 @@ export function AnalysisPanel() {
       }
 
       const stats: SubmissionStats = computeStats(submissions)
-      const previousLog = await db.analysisLog
+      // 台账要按时间升序：首次/最近日期与「上次跟进状态」都依赖顺序
+      const history = await db.analysisLog
         .orderBy('createdAt')
         .reverse()
-        .first()
+        .limit(ADVICE_HISTORY_LIMIT)
+        .toArray()
+      const previousLog = history[0] ?? null
+      const adviceLedger: AdviceLedgerEntry[] = buildAdviceLedger(
+        [...history].reverse().map((entry) => ({
+          createdAt: entry.createdAt,
+          result: entry.result,
+        })),
+      )
       // 画像现读现用：用户在「用户画像」面板保存后无需重新加载页面。
       // 必须在算指纹之前读——画像进 prompt，也就必须进指纹。
       const profileRecord = await db.profile.get(PROFILE_RECORD_ID)
@@ -241,6 +260,7 @@ export function AnalysisPanel() {
         config: settings,
         profile: profileRecord ?? null,
         previousResult: previousLog?.result ?? null,
+        adviceLedger,
       })
 
       if (previousLog?.inputHash === inputHash) {
@@ -258,8 +278,17 @@ export function AnalysisPanel() {
         profile: profileRecord ?? null,
         kb: knowledgeBase,
         previousResult: previousLog?.result ?? null,
+        adviceLedger,
         contextBudget: params.contextBudget,
       })
+
+      // 拦在发请求之前：超长输入在各家厂商上的表现不一（400、截断、或悄悄丢掉尾部小节），
+      // 用户只看到「分析失败」无从下手。预算核算由组装层给出，与注入内容同源。
+      if (assembly.budget.overBudget) {
+        setStatus('error')
+        setMessage(formatOverBudgetMessage(assembly.budget))
+        return
+      }
 
       const content = await requestChatCompletion(assembly.messages, {
         apiKey,

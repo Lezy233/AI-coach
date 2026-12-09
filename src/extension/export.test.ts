@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import type { Submission } from "../domain/submission";
+import { EMPTY_SUBMISSION_METRICS, type Submission } from "../domain/submission";
 import { parseImportedSubmissions } from "../platforms/bundle";
 import { createExportFilename } from "./export";
 
@@ -10,6 +10,7 @@ const submission: Submission = {
   submitStatus: "AC",
   submitScore: 100,
   submitContest: null,
+  metrics: EMPTY_SUBMISSION_METRICS,
   problem: {
     platform: "Luogu",
     id: "T684525",

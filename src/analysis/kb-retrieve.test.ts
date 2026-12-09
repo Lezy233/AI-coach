@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { KbPack, KbTip, KnowledgeBase } from '../domain/kb';
 import { computeStats } from '../domain/stats';
-import type { Submission } from '../domain/submission';
+import { EMPTY_SUBMISSION_METRICS, type Submission } from '../domain/submission';
 import { queryTermsOf, retrieveKb } from './kb-retrieve';
 
 function makePack(
@@ -56,6 +56,7 @@ const submissions: Submission[] = [
 		submitStatus: 'AC',
 		submitScore: 100,
 		submitContest: null,
+		metrics: EMPTY_SUBMISSION_METRICS,
 		problem: { platform: 'Luogu', id: 'P4779', name: '单源最短路径', difficulty: 4, tags: [] },
 	},
 ];
@@ -111,7 +112,7 @@ describe('retrieveKb（没有问题：难度带）', () => {
 describe('retrieveKb（有问题：命中优先）', () => {
 	it('命中的题单被展开，即使难度超出用户难度带', () => {
 		// 难度带锚点是 4，线段书包中位 5；这里靠命中而不是难度带选中它
-		const tight = retrieveKb({ kb, stats, contextBudget: 400_000 });
+		const tight = retrieveKb({ kb, stats, expansionBudget: 400_000 });
 		const hit = retrieveKb({ kb, stats, query: '线段树应用' });
 
 		expect(hit.expandedIds).toContain('pack-segment-tree');
@@ -166,7 +167,7 @@ describe('retrieveKb（有问题：命中优先）', () => {
 	});
 
 	it('注入预算同样约束问题模式下的展开规模', () => {
-		const result = retrieveKb({ kb, stats, query: '线段树应用', contextBudget: 1 });
+		const result = retrieveKb({ kb, stats, query: '线段树应用', expansionBudget: 1 });
 
 		expect(result.expandedIds).toStrictEqual([]);
 		expect(result.candidateKeys.size).toBe(0);

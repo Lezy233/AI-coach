@@ -37,11 +37,45 @@ export function isProfileLevel(value: unknown): value is ProfileLevel {
 	return typeof value === "string" && levelSet.has(value);
 }
 
+/**
+ * 训练目标。
+ *
+ * 与 `level`（水平定位）刻意分开：水平决定「建议的粒度」，目标决定「平台广度与是否该打比赛」。
+ * 蓝桥杯这类省赛/校赛在洛谷单平台刷专题题单就够了；XCPC 需要 Codeforces / AtCoder / 牛客
+ * 的题风与赛制适应，还必须打比赛（或 VP）——这两件事自由文本写不准，模型也推不稳。
+ *
+ * `other` 是兜底：目标不在枚举里时，策略退回通用教练口吻，具体内容由 `longTermGoal` 承担。
+ */
+export const PROFILE_GOALS = [
+	"unspecified",
+	"lanqiao",
+	"xcpc",
+	"other",
+] as const;
+
+export type ProfileGoal = (typeof PROFILE_GOALS)[number];
+
+/** 界面选项与 prompt 渲染共用同一份文案，避免两处各写一遍而漂移 */
+export const PROFILE_GOAL_LABELS: Record<ProfileGoal, string> = {
+	unspecified: "未说明",
+	lanqiao: "蓝桥杯 / 省赛 / 校赛：单平台专题训练即可",
+	xcpc: "XCPC / ICPC：多平台训练 + 实战比赛",
+	other: "其他目标（详见长期目标）",
+};
+
+const goalSet: ReadonlySet<string> = new Set(PROFILE_GOALS);
+
+export function isProfileGoal(value: unknown): value is ProfileGoal {
+	return typeof value === "string" && goalSet.has(value);
+}
+
 export type UserProfile = {
 	/** 希望被称呼的名字，可为空 */
 	displayName: string;
 	/** 水平定位 */
 	level: ProfileLevel;
+	/** 训练目标：决定平台广度与是否建议打比赛 */
+	goal: ProfileGoal;
 	/** 专攻方向与薄弱点，自由文本 */
 	focus: string;
 	/** 短期目标：过完某个题单、学会某个知识点、某场比赛前冲刺 */
@@ -59,6 +93,7 @@ export function emptyUserProfile(updatedAt: Date = new Date()): UserProfile {
 	return {
 		displayName: "",
 		level: "unspecified",
+		goal: "unspecified",
 		focus: "",
 		shortTermGoal: "",
 		longTermGoal: "",
@@ -82,6 +117,7 @@ export function isProfileBlank(profile: UserProfile | null): boolean {
 	return (
 		profile.displayName.trim() === "" &&
 		profile.level === "unspecified" &&
+		profile.goal === "unspecified" &&
 		profile.focus.trim() === "" &&
 		profile.shortTermGoal.trim() === "" &&
 		profile.longTermGoal.trim() === "" &&

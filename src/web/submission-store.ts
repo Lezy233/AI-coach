@@ -1,4 +1,9 @@
-import { submissionKey, type Submission, type SubmissionKey } from '../domain/submission';
+import {
+	EMPTY_SUBMISSION_METRICS,
+	submissionKey,
+	type Submission,
+	type SubmissionKey,
+} from '../domain/submission';
 import { db } from './storage/db';
 
 export type PutSubmissionsResult = {
@@ -11,19 +16,28 @@ export type PutSubmissionsResult = {
 /**
  * 读库归一化。
  *
- * 库里可能留着 `Problem.tags` 出现之前的旧记录：它们没有这个字段，
- * 而统计、prompt 与指纹都按必填数组读它——不归一化会让整个界面白屏，
- * 用户连「清除全部本地数据」都点不到。归一化只补空数组，不改写库里的数据，
- * 旧记录的标签要靠重新同步才会补上。
+ * 库里可能留着两类旧记录：
+ * 1. `Problem.tags` 出现之前的记录——没有这个字段，而统计、prompt 与指纹都按必填数组读它；
+ * 2. `Submission.metrics` 出现之前的记录——整块缺失。
+ *
+ * 不归一化会让整个界面白屏，用户连「清除全部本地数据」都点不到。
+ * 归一化只补空值，**不改写库里的数据**：旧记录的执行特征要靠重新同步才会补上。
  */
 export function normalizeSubmission(row: Submission): Submission {
 	const tags = row.problem.tags;
+	const metrics = row.metrics;
+	const needsTags = !Array.isArray(tags);
+	const needsMetrics = metrics === undefined || metrics === null;
 
-	if (Array.isArray(tags)) {
+	if (!needsTags && !needsMetrics) {
 		return row;
 	}
 
-	return { ...row, problem: { ...row.problem, tags: [] } };
+	return {
+		...row,
+		problem: needsTags ? { ...row.problem, tags: [] } : row.problem,
+		metrics: needsMetrics ? EMPTY_SUBMISSION_METRICS : metrics,
+	};
 }
 
 /** 读取全部提交记录，并归一化旧记录缺失的字段 */

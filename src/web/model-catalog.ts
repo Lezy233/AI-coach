@@ -321,9 +321,18 @@ export type ContextBudgetBounds = {
 /**
  * 客户端改不了服务端的上下文窗口，只能预算自己发出去的内容，
  * 所以这里的「上下文窗口」= 输入侧可用预算 = 上下文窗口 − 输出上限。
+ *
+ * 例外：目录里有一批模型把 `outputLimit` 标成与 `contextLimit` 相同
+ * （上游没给独立的输出上限）。直接用 `ctx − out` 会算出 **0 预算**，
+ * 而 0 在下游一律被当成「没有预算约束」——结果是这些模型上既不裁剪提交记录、
+ * 也不收紧题单展开，反而是预算最松的一档。这里对这种退化情况按
+ * 「输出最多占一半窗口」预留，保证预算恒为正。
  */
 export function contextBudgetBounds(spec: ModelSpec): ContextBudgetBounds {
-	const max = Math.max(0, spec.contextLimit - spec.outputLimit);
+	const reservedOutput = spec.outputLimit >= spec.contextLimit
+		? Math.floor(spec.contextLimit * DEFAULT_CONTEXT_BUDGET_RATIO)
+		: spec.outputLimit;
+	const max = Math.max(0, spec.contextLimit - reservedOutput);
 
 	return {
 		min: Math.min(max, MIN_CONTEXT_BUDGET),

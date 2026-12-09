@@ -1,5 +1,6 @@
 import type { Submission } from "../../domain/submission";
 import {
+  LANGUAGE_NAMES,
   LUOGU_PLATFORM,
   STATUS_TO_VERDICT,
   type RawLuoguRecord
@@ -76,12 +77,29 @@ function parseRecord(input: unknown): RawLuoguRecord {
 		score: input.score ?? null,
 		submitTime: input.submitTime,
 		contest: input.contest,
+		// 执行特征一律按可空读：缺失、类型不符都归一为 null。
+		// 它们只影响统计与 prompt，绝不该让整条提交记录解析失败
+		language: isFiniteNumber(input.language) ? input.language : null,
+		time: isNullableNumber(input.time) ? input.time : null,
+		memory: isNullableNumber(input.memory) ? input.memory : null,
+		sourceCodeLength: isNullableNumber(input.sourceCodeLength)
+			? input.sourceCodeLength
+			: null,
 		problem: {
 			pid: input.problem.pid,
 			name: input.problem.name,
 			difficulty: input.problem.difficulty,
 		},
 	};
+}
+
+/** 整数语言 ID → 名称；查不到返回 null（未知 ID 不编造名称） */
+function languageName(id: number | null): string | null {
+	if (id === null) {
+		return null;
+	}
+
+	return LANGUAGE_NAMES[id] ?? null;
 }
 
 function toSubmission(input: RawLuoguRecord): Submission {
@@ -105,6 +123,13 @@ function toSubmission(input: RawLuoguRecord): Submission {
 			difficulty: input.problem.difficulty,
 			// 洛谷的算法标签只在题目详情页，记录列表不提供
 			tags: [],
+		},
+		metrics: {
+			language: languageName(input.language),
+			// 契约 §4.2：time 单位毫秒、memory 单位 KB，与 UI 显示一致
+			timeMs: input.time,
+			memoryKb: input.memory,
+			codeLength: input.sourceCodeLength,
 		},
 	};
 }

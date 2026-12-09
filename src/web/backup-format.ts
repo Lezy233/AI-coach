@@ -10,7 +10,9 @@ import type { ConsultRejection, ConsultResult } from '../domain/consult'
 import type { Problem } from '../domain/problem'
 import type { ProblemList } from '../domain/problem-list'
 import {
+	isProfileGoal,
 	isProfileLevel,
+	PROFILE_GOALS,
 	PROFILE_LEVELS,
 	type UserProfile,
 } from '../domain/profile'
@@ -45,7 +47,7 @@ import {
  * 会让「清除全部本地数据」变成不可逆的数据丢失入口——v1 漏掉咨询记录正是如此。
  */
 
-export const BACKUP_SCHEMA_VERSION = 3
+export const BACKUP_SCHEMA_VERSION = 4
 
 /** 备份包里的咨询记录：与 `ConsultLogEntry` 同形，只是不带自增主键 */
 export type BackupConsultTurn = {
@@ -70,16 +72,17 @@ export type BackupPayload = {
 }
 
 /*
- * 落盘形态（schemaVersion = 3）：
+ * 落盘形态（schemaVersion = 4）：
  *
  * {
- *   "schemaVersion": 3,
+ *   "schemaVersion": 4,
  *   "exportedAt": "2026-12-01T00:19:31.000Z",
- *   "profile": { "displayName": "", "level": "unspecified", "focus": "",
- *                "shortTermGoal": "", "longTermGoal": "", "weeklyProblems": null,
- *                "notes": "", "updatedAt": "…" } | null,
+ *   "profile": { "displayName": "", "level": "unspecified", "goal": "unspecified",
+ *                "focus": "", "shortTermGoal": "", "longTermGoal": "",
+ *                "weeklyProblems": null, "notes": "", "updatedAt": "…" } | null,
  *   "submissions": [ { platform, submitId, submitTime, submitStatus,
- *                      submitScore, submitContest, problem } ],
+ *                      submitScore, submitContest, problem,
+ *                      metrics: { language, timeMs, memoryKb, codeLength } } ],
  *   "analysisHistory": [ { summary, suggestions: [ { category, title, detail?,
  *                         relatedProblems: [ { platform, id, name, difficulty,
  *                         source, reason } ], basis } ], followUp? } ],
@@ -89,8 +92,15 @@ export type BackupPayload = {
  *   "lists": [ { id, name, problems, createdAt, updatedAt } ]
  * }
  *
+ * v4 相对 v3 的变化：画像新增结构化训练目标 `goal`（决定平台广度与是否建议打比赛）。
+ * 缺字段会让 prompt 渲染出 `undefined`，因此 v3 的包不再接受。
+ *
+ * **提交记录新增 `metrics`（语言 / 耗时 / 内存 / 代码长度）不升版本**：导入侧把
+ * 缺失的 `metrics` 归一为四个 `null`，语义上等同于「该来源不提供」，
+ * 与 `problem.tags` 的处理口径一致。因此 v4 的旧包仍可导入，只是这四项统计为空。
+ *
  * v3 相对 v2 的变化：分析结果删掉自由文本 `masteryProfile`，`relatedProblems`
- * 由「裸题目」改为带 `source` 与 `reason` 的引用。两者语义不同，v2 的包不再接受。
+ * 由「裸题目」改为带 `source` 与 `reason` 的引用。
  *
  * 包里**没有** AI 配置（API Key）、也没有平台账号绑定：
  * 前者是密钥，后者是可随时重新校验的公开标识。
@@ -119,6 +129,7 @@ function toExportSubmission(submission: Submission): Record<string, unknown> {
 		submitScore: submission.submitScore,
 		submitContest: submission.submitContest,
 		problem: toExportProblem(submission.problem),
+		metrics: { ...submission.metrics },
 	}
 }
 
@@ -179,6 +190,7 @@ function toExportProfile(profile: UserProfile): Record<string, unknown> {
 	return {
 		displayName: profile.displayName,
 		level: profile.level,
+		goal: profile.goal,
 		focus: profile.focus,
 		shortTermGoal: profile.shortTermGoal,
 		longTermGoal: profile.longTermGoal,
@@ -325,6 +337,12 @@ function parseProfile(input: unknown): UserProfile | null {
 		)
 	}
 
+	if (!isProfileGoal(input.goal)) {
+		throw new Error(
+			`备份文件的 profile.goal 必须是 ${PROFILE_GOALS.join(' / ')} 之一`,
+		)
+	}
+
 	// 题量是「每周可投入多少道」的计数，不是评分：负数与小数都没有意义
 	if (!(input.weeklyProblems === null || isNonNegativeInteger(input.weeklyProblems))) {
 		throw new Error('备份文件的 profile.weeklyProblems 必须是非负整数或 null')
@@ -333,6 +351,7 @@ function parseProfile(input: unknown): UserProfile | null {
 	return {
 		displayName: readText(input, 'displayName', 'profile.displayName'),
 		level: input.level,
+		goal: input.goal,
 		focus: readText(input, 'focus', 'profile.focus'),
 		shortTermGoal: readText(input, 'shortTermGoal', 'profile.shortTermGoal'),
 		longTermGoal: readText(input, 'longTermGoal', 'profile.longTermGoal'),

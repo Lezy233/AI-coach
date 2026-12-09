@@ -4,7 +4,7 @@ import type { KbPack, KbTip, KnowledgeBase } from '../domain/kb';
 import type { ProblemList } from '../domain/problem-list';
 import type { UserProfile } from '../domain/profile';
 import { computeStats } from '../domain/stats';
-import type { Submission } from '../domain/submission';
+import { EMPTY_SUBMISSION_METRICS, type Submission } from '../domain/submission';
 import {
 	CONSULT_HISTORY_TURNS,
 	CONSULT_RECENT_SUBMISSIONS,
@@ -46,6 +46,7 @@ function makeSubmission(index: number): Submission {
 		submitStatus: 'AC',
 		submitScore: 100,
 		submitContest: null,
+		metrics: EMPTY_SUBMISSION_METRICS,
 		problem: {
 			platform: 'Luogu',
 			// 与本地题单夹具的题号（P1001 / P1002 / P3372）错开，避免互相干扰
@@ -63,6 +64,7 @@ const stats = computeStats(submissions);
 const profile: UserProfile = {
 	displayName: '猫娘',
 	level: 'competitive',
+	goal: 'xcpc',
 	focus: '数据结构',
 	shortTermGoal: '两周内把线段树应用到树上',
 	longTermGoal: 'Codeforces 橙名',
@@ -175,6 +177,7 @@ describe('buildConsultMessages', () => {
 				submitStatus: 'AC',
 				submitScore: 100,
 				submitContest: null,
+				metrics: EMPTY_SUBMISSION_METRICS,
 				problem: { platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1, tags: [] },
 			},
 		];
@@ -343,5 +346,57 @@ describe('pickRecentSubmissions', () => {
 		expect(pickRecentSubmissions(sameTime, 3).map((item) => item.submitId)).toStrictEqual([3, 2, 1]);
 		expect(pickRecentSubmissions(sameTime, 2).map((item) => item.submitId)).toStrictEqual([3, 2]);
 		expect(pickRecentSubmissions(sameTime, 0)).toStrictEqual([]);
+	});
+});
+
+describe('注入预算对咨询的约束', () => {
+	it('未设置预算时注入条数仍受固定上限约束，且不判定超预算', () => {
+		const submissions = Array.from({ length: 100 }, (_, index) => makeSubmission(index));
+		const { budget, inputSummary } = buildConsultMessages({
+			query: '线段树该做什么题',
+			submissions,
+			stats: computeStats(submissions),
+			profile: null,
+			kb,
+		});
+
+		expect(budget.injectedSubmissions).toBe(CONSULT_RECENT_SUBMISSIONS);
+		expect(budget.totalSubmissions).toBe(100);
+		expect(budget.budget).toBeNull();
+		expect(budget.overBudget).toBe(false);
+		expect(inputSummary).toContain(`提交 ${String(CONSULT_RECENT_SUBMISSIONS)} / 共 100 条`);
+	});
+
+	it('预算不足时在固定上限之下继续收紧', () => {
+		const submissions = Array.from({ length: 100 }, (_, index) => makeSubmission(index));
+		const { budget } = buildConsultMessages({
+			query: '线段树该做什么题',
+			submissions,
+			stats: computeStats(submissions),
+			profile: null,
+			kb,
+			contextBudget: 3_000,
+		});
+
+		expect(budget.injectedSubmissions).toBeGreaterThan(0);
+		expect(budget.injectedSubmissions).toBeLessThan(CONSULT_RECENT_SUBMISSIONS);
+		expect(budget.estimatedTokens).toBeLessThanOrEqual(3_000 * 0.9);
+		expect(budget.overBudget).toBe(false);
+	});
+
+	it('固定成本就吃光预算时如实标记超预算', () => {
+		const submissions = Array.from({ length: 10 }, (_, index) => makeSubmission(index));
+		const { budget, messages } = buildConsultMessages({
+			query: '线段树该做什么题',
+			submissions,
+			stats: computeStats(submissions),
+			profile: null,
+			kb,
+			contextBudget: 100,
+		});
+
+		expect(budget.injectedSubmissions).toBe(0);
+		expect(budget.overBudget).toBe(true);
+		expect(messages[messages.length - 1].content).toContain('本次注入预算不足以容纳任何提交记录');
 	});
 });

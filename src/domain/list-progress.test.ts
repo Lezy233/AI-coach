@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Problem } from './problem';
 import type { ProblemList } from './problem-list';
-import type { Submission } from './submission';
+import { EMPTY_SUBMISSION_METRICS, type Submission } from './submission';
 import { computeListProgress } from './list-progress';
 
 function makeList(problems: Problem[]): ProblemList {
@@ -25,6 +25,7 @@ function makeSubmission(
 		submitScore: null,
 		submitContest: null,
 		problem: { platform: 'Luogu', id: 'P1001', name: '', difficulty: null, tags: [] },
+		metrics: EMPTY_SUBMISSION_METRICS,
 		...overrides,
 	};
 }

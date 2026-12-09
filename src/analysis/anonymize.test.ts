@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Submission } from '../domain/submission';
+import { EMPTY_SUBMISSION_METRICS, type Submission } from '../domain/submission';
 import { redactSubmissions, submissionPseudonym } from './anonymize';
 
 function makeSubmission(overrides: Partial<Submission> = {}): Submission {
@@ -17,6 +17,7 @@ function makeSubmission(overrides: Partial<Submission> = {}): Submission {
 			difficulty: 1,
 			tags: [],
 		},
+		metrics: EMPTY_SUBMISSION_METRICS,
 		...overrides,
 	};
 }

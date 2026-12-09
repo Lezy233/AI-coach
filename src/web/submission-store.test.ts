@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import type { Submission } from '../domain/submission';
+import { EMPTY_SUBMISSION_METRICS, type Submission } from '../domain/submission';
 import { normalizeSubmission } from './submission-store';
 
 function legacyRow(): Submission {
@@ -11,6 +11,7 @@ function legacyRow(): Submission {
     submitStatus: 'AC',
     submitScore: null,
     submitContest: null,
+    metrics: EMPTY_SUBMISSION_METRICS,
     problem: {
       platform: 'Codeforces',
       id: '1A',

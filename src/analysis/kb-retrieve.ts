@@ -35,13 +35,8 @@ export const MAX_EXPANDED_PACKS = 3;
  */
 export const MAX_EXPANDED_PROBLEMS = 400;
 /**
- * 展开的题目清单最多能占用多少注入预算。剩下的要留给系统提示、统计、提交记录
- * 与上一轮结果——它们是不可裁剪的固定成本。
- */
-const EXPANSION_BUDGET_RATIO = 0.35;
-/**
  * 单行题目清单的 token 粗估。实测每题约 51 字符（`- 平台/题号 · 知识点`），
- * 按项目既有的「字符数 / 4」口径约 13 token。与 `PromptInspectorPanel` 的粗估保持一致。
+ * 按项目既有的「字符数 / 4」口径约 13 token。与 `budget.ts` 的粗估保持一致。
  */
 const TOKENS_PER_PROBLEM_LINE = 13;
 /** 题单难度中位与用户 AC 难度中位的最大差距（同一平台刻度内） */
@@ -76,25 +71,31 @@ export type RetrieveKbInput = {
 	stats: SubmissionStats;
 	/** 用户问题；`null` / 空白串表示没有问题（体检模式） */
 	query?: string | null;
-	/** 注入预算（token）。仅用于收紧题单展开规模，不改变检索依据本身 */
-	contextBudget?: number;
+	/**
+	 * 可用于展开题目清单的 token 预算。
+	 *
+	 * 注意这是**已经切好的一块**，不是总注入预算：比例由调用方（`prompt.ts` /
+	 * `consult-prompt.ts`）按 `budget.ts` 的分配顺序决定，这里只负责把它换算成题数上限。
+	 */
+	expansionBudget?: number;
 };
 
 /**
- * 由注入预算推导「最多能展开多少道题」。
+ * 由展开预算推导「最多能展开多少道题」。
  *
  * 未设置预算时返回常量上限——预算是可选的收紧旋钮，不是新的默认值。
+ * 预算为 `0` 是**合法值**（固定成本已经吃光了预算），此时一题都不展开；
+ * 只有未设置、非有限值或负数才视为「没有预算约束」。
  */
-export function resolveExpandedProblemCap(contextBudget?: number): number {
-	if (contextBudget === undefined || !Number.isFinite(contextBudget) || contextBudget <= 0) {
+export function resolveExpandedProblemCap(expansionBudget?: number): number {
+	if (expansionBudget === undefined || !Number.isFinite(expansionBudget) || expansionBudget < 0) {
 		return MAX_EXPANDED_PROBLEMS;
 	}
 
-	const cap = Math.floor(
-		(contextBudget * EXPANSION_BUDGET_RATIO) / TOKENS_PER_PROBLEM_LINE,
+	return Math.max(
+		0,
+		Math.min(MAX_EXPANDED_PROBLEMS, Math.floor(expansionBudget / TOKENS_PER_PROBLEM_LINE)),
 	);
-
-	return Math.max(0, Math.min(MAX_EXPANDED_PROBLEMS, cap));
 }
 
 /** 用户在某平台已通过题目的难度中位；无数据时为 `null` */
@@ -305,11 +306,11 @@ export function retrieveKb({
 	kb,
 	stats,
 	query,
-	contextBudget,
+	expansionBudget,
 }: RetrieveKbInput): KbRetrieval {
 	const trimmed = query?.trim() ?? '';
 	const queryTerms = trimmed === '' ? [] : queryTermsOf(trimmed);
-	const maxExpandedProblems = resolveExpandedProblemCap(contextBudget);
+	const maxExpandedProblems = resolveExpandedProblemCap(expansionBudget);
 
 	const plans: KbPackPlan[] = kb.packs.map((pack) => ({
 		pack,

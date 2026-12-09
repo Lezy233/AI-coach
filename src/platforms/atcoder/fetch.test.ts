@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Submission } from "../../domain/submission";
+import { EMPTY_SUBMISSION_METRICS } from "../../domain/submission";
 import { isPlatformFetchError } from "../fetch-types";
 import {
 	ATCODER_PROBLEM_MODELS_RESOURCE,
@@ -82,6 +83,7 @@ function knownSubmission(submitId: number, epochSecond: number): Submission {
 		submitScore: 100,
 		submitContest: { contestId: "abc300" },
 		problem: { platform: "AtCoder", id: "abc300_a", name: "abc300_a", difficulty: null, tags: [] },
+		metrics: EMPTY_SUBMISSION_METRICS,
 	};
 }
 

@@ -4,6 +4,7 @@ import { buildConsultMessages } from '../analysis/consult-prompt'
 import { buildAnalysisMessages } from '../analysis/prompt'
 import { computeStats } from '../domain/stats'
 import type { Submission } from '../domain/submission'
+import { EMPTY_SUBMISSION_METRICS } from '../domain/submission'
 import { knowledgeBase } from '../kb'
 import { foldSubmissionsBlock, readRecordBounds } from './prompt-preview'
 
@@ -22,6 +23,7 @@ function makeSubmission(overrides: Partial<Submission> = {}): Submission {
 			difficulty: 1,
 			tags: [],
 		},
+		metrics: EMPTY_SUBMISSION_METRICS,
 		...overrides,
 	}
 }
@@ -52,7 +54,7 @@ describe('foldSubmissionsBlock', () => {
 		const folded = foldSubmissionsBlock(content)
 
 		expect(folded.summary).not.toBeNull()
-		expect(folded.before).toContain('## 全量提交记录（2 条）')
+		expect(folded.before).toContain('## 最近提交记录（2 条 / 共 2 条）')
 		expect(folded.after).toContain('请只输出符合要求的 JSON')
 
 		const summary = folded.summary ?? ''

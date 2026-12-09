@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest'
 import type { AnalysisResult } from '../domain/analysis'
 import type { UserProfile } from '../domain/profile'
 import type { Submission } from '../domain/submission'
+import { EMPTY_SUBMISSION_METRICS } from '../domain/submission'
 import type { AIConfig } from './ai-providers'
 import { PROMPT_VERSION } from '../analysis/prompt'
 import { KB_VERSION } from '../kb'
@@ -29,6 +30,7 @@ function makeSubmission(overrides: Partial<Submission> = {}): Submission {
 			difficulty: 1,
 			tags: [],
 		},
+		metrics: EMPTY_SUBMISSION_METRICS,
 		...overrides,
 	}
 }
@@ -37,6 +39,7 @@ function makeProfile(overrides: Partial<UserProfile> = {}): UserProfile {
 	return {
 		displayName: '猫娘',
 		level: 'competitive',
+		goal: 'unspecified',
 		focus: '图论与数据结构',
 		shortTermGoal: '两周内过完线段树专题',
 		longTermGoal: 'Codeforces 橙名',
@@ -66,6 +69,7 @@ function baseInput(overrides: Partial<Parameters<typeof computeAnalysisFingerpri
 		config,
 		profile: null,
 		previousResult: null,
+		adviceLedger: [],
 		...overrides,
 	}
 }
@@ -173,6 +177,7 @@ describe('画像与上一轮结果进指纹', () => {
 		for (const changed of [
 			makeProfile({ displayName: '另一个人' }),
 			makeProfile({ level: 'xcpc' }),
+			makeProfile({ goal: 'xcpc' }),
 			makeProfile({ focus: '数论' }),
 			makeProfile({ shortTermGoal: '三个月内打到蓝名' }),
 			makeProfile({ longTermGoal: 'XCPC 银牌' }),
@@ -285,6 +290,40 @@ describe('buildFingerprintPayload', () => {
 		expect(parsed.submissions.map((item) => item.submitId)).toStrictEqual([2, 9])
 	})
 
+	it('执行特征进载荷：重新同步补回 metrics 后指纹必须变化', async () => {
+		const without = makeSubmission({ metrics: EMPTY_SUBMISSION_METRICS })
+		const withMetrics = makeSubmission({
+			metrics: { language: 'C++20', timeMs: 18, memoryKb: 4456, codeLength: 1796 },
+		})
+
+		const before = await computeAnalysisFingerprint(baseInput({ submissions: [without] }))
+		const after = await computeAnalysisFingerprint(baseInput({ submissions: [withMetrics] }))
+
+		expect(before).not.toBe(after)
+	})
+
+	it('执行特征按原样入载荷，四个字段齐全', () => {
+		const payload = buildFingerprintPayload(
+			baseInput({
+				submissions: [
+					makeSubmission({
+						metrics: { language: 'C++20', timeMs: 18, memoryKb: 4456, codeLength: 1796 },
+					}),
+				],
+			}),
+		)
+		const parsed = JSON.parse(payload) as {
+			submissions: { metrics: Record<string, unknown> }[]
+		}
+
+		expect(parsed.submissions[0].metrics).toStrictEqual({
+			language: 'C++20',
+			timeMs: 18,
+			memoryKb: 4456,
+			codeLength: 1796,
+		})
+	})
+
 	it('画像按 trim 后的内容入载荷，不含 updatedAt', () => {
 		const payload = buildFingerprintPayload(
 			baseInput({ profile: makeProfile({ displayName: '  猫娘  ' }) }),
@@ -296,6 +335,7 @@ describe('buildFingerprintPayload', () => {
 		expect(parsed.profile).toStrictEqual({
 			displayName: '猫娘',
 			level: 'competitive',
+			goal: 'unspecified',
 			focus: '图论与数据结构',
 			shortTermGoal: '两周内过完线段树专题',
 			longTermGoal: 'Codeforces 橙名',
@@ -303,6 +343,26 @@ describe('buildFingerprintPayload', () => {
 			notes: '每晚只有一小时',
 		})
 		expect(parsed.profile).not.toHaveProperty('updatedAt')
+	})
+
+	it('已给建议台账变化会改变指纹：多一轮历史就多一条「别重复」的约束', async () => {
+		const without = await computeAnalysisFingerprint(baseInput())
+		const withLedger = await computeAnalysisFingerprint(
+			baseInput({
+				adviceLedger: [
+					{
+						title: '先把线段树 2 的懒标记写对',
+						category: '巩固旧知识点',
+						firstGivenDate: '2025-11-01',
+						lastGivenDate: '2025-11-20',
+						timesGiven: 2,
+						lastStatus: 'not-done',
+					},
+				],
+			}),
+		)
+
+		expect(withLedger).not.toBe(without)
 	})
 
 	it('未填写画像与未提供上一轮结果时以 null 入载荷', () => {

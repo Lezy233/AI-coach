@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { computeStats } from '../domain/stats';
 import { summarizePack, type KnowledgeBase } from '../domain/kb';
-import type { Submission } from '../domain/submission';
+import { EMPTY_SUBMISSION_METRICS, type Submission } from '../domain/submission';
 import type { AnalysisResult } from '../domain/analysis';
 import type { UserProfile } from '../domain/profile';
 import { knowledgeBase } from '../kb';
@@ -26,6 +26,7 @@ const submissions: Submission[] = [
 		submitStatus: 'WA',
 		submitScore: 30,
 		submitContest: null,
+		metrics: EMPTY_SUBMISSION_METRICS,
 		problem: {
 			platform: 'Luogu',
 			id: 'P1001',
@@ -41,6 +42,7 @@ const submissions: Submission[] = [
 		submitStatus: 'AC',
 		submitScore: 100,
 		submitContest: null,
+		metrics: EMPTY_SUBMISSION_METRICS,
 		problem: {
 			platform: 'Luogu',
 			id: 'P1002',
@@ -52,6 +54,27 @@ const submissions: Submission[] = [
 ];
 
 const stats = computeStats(submissions);
+
+/** 造一条提交记录：只关心题号与时间，其余字段与上面的夹具保持一致 */
+function makeSubmission(overrides: Partial<Submission>): Submission {
+	return {
+		platform: 'Luogu',
+		submitId: 1,
+		submitTime: new Date('2025-11-12T12:00:00.000Z'),
+		submitStatus: 'AC',
+		submitScore: 100,
+		submitContest: null,
+		metrics: EMPTY_SUBMISSION_METRICS,
+		problem: {
+			platform: 'Luogu',
+			id: 'P1001',
+			name: 'A+B Problem',
+			difficulty: 1,
+			tags: [],
+		},
+		...overrides,
+	};
+}
 
 const previousResult: AnalysisResult = {
 	summary: '上一轮总结',
@@ -68,6 +91,7 @@ const previousResult: AnalysisResult = {
 const profile: UserProfile = {
 	displayName: '猫娘',
 	level: 'competitive',
+	goal: 'xcpc',
 	focus: '队伍里负责图论与数据结构',
 	shortTermGoal: '两周内过完线段树专题',
 	longTermGoal: 'Codeforces 橙名',
@@ -234,6 +258,7 @@ describe('buildAnalysisMessages', () => {
 			profile: {
 				displayName: '   ',
 				level: 'unspecified',
+				goal: 'unspecified',
 				focus: '',
 				shortTermGoal: '',
 				longTermGoal: '',
@@ -247,8 +272,180 @@ describe('buildAnalysisMessages', () => {
 		expect(messages[1].content).toContain('（未填写）');
 	});
 
-	it('PROMPT_VERSION 已随 schema 精简升到 7', () => {
-		expect(PROMPT_VERSION).toBe(7);
+	it('PROMPT_VERSION 已随提交记录按预算裁剪升到 10', () => {
+		expect(PROMPT_VERSION).toBe(10);
+	});
+
+	it('规则明确禁止把元数据层的代码习惯当成源码层结论', () => {
+		const system = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+		})[0].content;
+
+		expect(system).toContain('codeHabit');
+		expect(system).toContain('不包含任何源码');
+		expect(system).toContain('不能');
+		expect(system).toContain('压行');
+		expect(system).toContain('字节');
+		expect(system).toContain('platformsWithoutMetrics');
+	});
+
+	it('统计数据小节带上 codeHabit 维度', () => {
+		const content = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+		})[1].content;
+
+		expect(content).toContain('"codeHabit"');
+	});
+});
+
+describe('训练目标与平台策略', () => {
+	it('XCPC 目标要求拓宽平台并多打比赛', () => {
+		const userContent = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile,
+			kb: knowledgeBase,
+		})[1].content;
+
+		expect(userContent).toContain('## 训练目标与平台策略');
+		expect(userContent).toContain('XCPC / ICPC');
+		expect(userContent).toContain('Codeforces、AtCoder 与牛客竞赛');
+		expect(userContent).toContain('VP');
+		// 平台覆盖取自本机提交记录，模型才能判断「拓宽平台」是不是空话
+		expect(userContent).toContain('用户当前有提交记录的平台：Luogu');
+	});
+
+	it('蓝桥杯目标不把换平台与打比赛当成建议', () => {
+		const userContent = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: { ...profile, goal: 'lanqiao' },
+			kb: knowledgeBase,
+		})[1].content;
+
+		expect(userContent).toContain('以洛谷单平台的专题题单为主即可');
+		expect(userContent).toContain('不要把「换平台」本身写成一条建议');
+		expect(userContent).not.toContain('必须定期打比赛');
+	});
+
+	it('未填写目标时按通用口吻，不假设需要拓宽平台', () => {
+		const userContent = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: { ...profile, goal: 'unspecified' },
+			kb: knowledgeBase,
+		})[1].content;
+
+		expect(userContent).toContain('不要假设用户需要拓宽平台或打比赛');
+	});
+
+	it('画像为 null 时目标小节仍然存在，标注未说明', () => {
+		const userContent = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+		})[1].content;
+
+		expect(userContent).toContain('## 训练目标与平台策略');
+		expect(userContent).toContain('训练目标：未说明');
+	});
+
+	it('规则区声明比赛统计的盲区，避免把未知当成没打比赛', () => {
+		const system = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile,
+			kb: knowledgeBase,
+		})[0].content;
+
+		expect(system).toContain('undeterminedPlatforms');
+		expect(system).toContain('不要因为它们没有比赛记录就断言用户没打比赛');
+	});
+});
+
+describe('已给建议台账', () => {
+	it('第一次体检显式声明没有提过任何建议', () => {
+		const userContent = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+		})[1].content;
+
+		expect(userContent).toContain('## 已给过的建议');
+		expect(userContent).toContain('这是第一次体检');
+	});
+
+	it('注入台账条目：类目、标题、首次与最近日期、重复次数与跟进状态', () => {
+		const userContent = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+			adviceLedger: [
+				{
+					title: '补线段树懒标记',
+					category: '巩固旧知识点',
+					firstGivenDate: '2025-11-01',
+					lastGivenDate: '2025-11-20',
+					timesGiven: 3,
+					lastStatus: 'in-progress',
+				},
+			],
+		})[1].content;
+
+		expect(userContent).toContain('[巩固旧知识点] 补线段树懒标记');
+		expect(userContent).toContain('首次 2025-11-01');
+		expect(userContent).toContain('最近 2025-11-20');
+		expect(userContent).toContain('已重复 3 次');
+		expect(userContent).toContain('上次跟进：进行中');
+	});
+
+	it('规则区要求默认不重复提出已给过的建议', () => {
+		const system = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+		})[0].content;
+
+		expect(system).toContain('默认不再重复提出');
+		expect(system).toContain('提过一次就够了');
+	});
+
+	it('台账小节排在提交记录之后，靠近生成位置', () => {
+		const userContent = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+			adviceLedger: [],
+		})[1].content;
+
+		expect(userContent.indexOf('## 已给过的建议')).toBeGreaterThan(
+			userContent.indexOf('## 全量提交记录'),
+		);
+	});
+});
+
+describe('重做旧题类目已移除', () => {
+	it('规则区不再出现该类目，并明确不要重做已 AC 的题', () => {
+		const system = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+		})[0].content;
+
+		expect(system).not.toContain('重做旧题');
+		expect(system).toContain('不要建议用户重做已经 AC 的旧题');
 	});
 });
 
@@ -323,8 +520,8 @@ describe('题目白名单与候选集', () => {
 		expect(candidates.get(`${problem!.platform}/${problem!.id}`)?.sourceKind).toBe('kb-pack');
 	});
 
-	it('极小预算下不展开题单，候选集只剩提交记录里的题目', () => {
-		const { candidates } = buildAnalysisAssembly({
+	it('预算只够装固定成本时，题单不展开、提交记录也不注入，候选集为空', () => {
+		const { candidates, budget } = buildAnalysisAssembly({
 			submissions,
 			stats,
 			profile: null,
@@ -332,9 +529,44 @@ describe('题目白名单与候选集', () => {
 			contextBudget: 1,
 		});
 
-		expect([...candidates.values()].every((candidate) => candidate.sourceKind === 'submission'))
-			.toBe(true);
-		expect(candidates.size).toBe(2);
+		expect(candidates.size).toBe(0);
+		expect(budget.injectedSubmissions).toBe(0);
+		expect(budget.totalSubmissions).toBe(submissions.length);
+	});
+
+	it('候选集与注入同源：裁剪后没注入的提交题目不可引用', () => {
+		// 40 条记录约 3.3k token；用空知识库把固定成本压到最小，预算就能稳定落在中间
+		const many = Array.from({ length: 40 }, (_, index) => makeSubmission({
+			submitId: 100 + index,
+			submitTime: new Date(Date.UTC(2025, 10, 1 + index)),
+			problem: {
+				platform: 'Luogu',
+				id: `P${String(2000 + index)}`,
+				name: `题 ${String(index)}`,
+				difficulty: 2,
+				tags: [],
+			},
+		}));
+		const stats40 = computeStats(many);
+		const { candidates, budget } = buildAnalysisAssembly({
+			submissions: many,
+			stats: stats40,
+			profile: null,
+			kb: { tips: [], packs: [] },
+			contextBudget: 2_500,
+		});
+
+		expect(budget.injectedSubmissions).toBeGreaterThan(0);
+		expect(budget.injectedSubmissions).toBeLessThan(many.length);
+
+		// 注入的是最近 N 条，候选集必须恰好是这些题目
+		const expected = many
+			.slice()
+			.sort((left, right) => right.submitTime.getTime() - left.submitTime.getTime())
+			.slice(0, budget.injectedSubmissions)
+			.map((item) => `${item.problem.platform}/${item.problem.id}`);
+
+		expect([...candidates.keys()].sort()).toStrictEqual(expected.sort());
 	});
 
 	it('规则区要求题号来自输入，并声明题目名与难度由本地回填', () => {
@@ -352,10 +584,10 @@ describe('题目白名单与候选集', () => {
 });
 
 describe('提交记录脱敏', () => {
-	/** 取出 user content 里「全量提交记录」小节的 JSON 正文并解析 */
+	/** 取出 user content 里「最近提交记录」小节的 JSON 正文并解析 */
 	function submissionRecordsOf(messages: ReturnType<typeof buildAnalysisMessages>) {
 		const content = messages[messages.length - 1].content;
-		const section = sliceSection(content, '## 全量提交记录', '请只输出符合要求的 JSON。');
+		const section = sliceSection(content, '## 最近提交记录', '请只输出符合要求的 JSON。');
 		const start = section.indexOf('```json') + '```json'.length;
 		const end = section.lastIndexOf('```');
 
@@ -387,15 +619,16 @@ describe('提交记录脱敏', () => {
 			expect(record).not.toHaveProperty('submitId');
 		}
 
-		expect(records.map((record) => record.submitStatus)).toStrictEqual(['WA', 'AC']);
-		expect(records.map((record) => record.submitScore)).toStrictEqual([30, 100]);
+		// 注入顺序是「时间从近到远」，与传入顺序无关
+		expect(records.map((record) => record.submitStatus)).toStrictEqual(['AC', 'WA']);
+		expect(records.map((record) => record.submitScore)).toStrictEqual([100, 30]);
 		expect(records.map((record) => record.submitTime)).toStrictEqual([
-			'2025-11-12T12:00:00.000Z',
 			'2025-11-13T12:00:00.000Z',
+			'2025-11-12T12:00:00.000Z',
 		]);
 		expect(records.map((record) => record.problem)).toStrictEqual([
-			{ platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1, tags: [] },
 			{ platform: 'Luogu', id: 'P1002', name: '过河卒', difficulty: 2, tags: [] },
+			{ platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1, tags: [] },
 		]);
 	});
 
@@ -418,6 +651,7 @@ describe('提交记录脱敏', () => {
 				submitStatus: 'AC',
 				submitScore: 100,
 				submitContest: null,
+				metrics: EMPTY_SUBMISSION_METRICS,
 				problem: {
 					platform: 'Luogu',
 					id: 'P1000',
@@ -596,23 +830,21 @@ describe('教练知识库注入', () => {
 });
 
 describe('注入预算对题单展开的约束', () => {
-	it('未设置预算时按常量上限展开，行为与 v4 一致', () => {
+	it('未设置预算时按常量上限展开', () => {
 		expect(resolveExpandedProblemCap()).toBe(400);
 		expect(resolveExpandedProblemCap(Number.NaN)).toBe(400);
-		expect(resolveExpandedProblemCap(0)).toBe(400);
 		expect(resolveExpandedProblemCap(-1)).toBe(400);
 	});
 
-	it('预算越小可展开的题目越少', () => {
-		const generous = resolveExpandedProblemCap(400_000);
-		const tight = resolveExpandedProblemCap(10_000);
-
-		expect(generous).toBe(400);
-		expect(tight).toBeLessThan(generous);
-		expect(tight).toBeGreaterThan(0);
+	it('预算是「已切好的一块」：直接按单行 token 数换算，不再乘比例', () => {
+		expect(resolveExpandedProblemCap(400_000)).toBe(400);
+		// 1300 token ≈ 100 行题目清单
+		expect(resolveExpandedProblemCap(1_300)).toBe(100);
+		expect(resolveExpandedProblemCap(1_299)).toBe(99);
 	});
 
-	it('极小预算下不展开任何题目', () => {
+	it('预算为 0 是合法值：一题都不展开', () => {
+		expect(resolveExpandedProblemCap(0)).toBe(0);
 		expect(resolveExpandedProblemCap(1)).toBe(0);
 	});
 
@@ -632,5 +864,97 @@ describe('注入预算对题单展开的约束', () => {
 
 		expect(countLines(full)).toBeGreaterThan(0);
 		expect(countLines(tight)).toBe(0);
+	});
+});
+
+describe('提交记录按预算裁剪', () => {
+	const many = Array.from({ length: 40 }, (_, index) => makeSubmission({
+		submitId: 100 + index,
+		submitTime: new Date(Date.UTC(2025, 10, 1 + index)),
+		problem: {
+			platform: 'Luogu',
+			id: `P${String(2000 + index)}`,
+			name: `题 ${String(index)}`,
+			difficulty: 2,
+			tags: [],
+		},
+	}));
+	const stats40 = computeStats(many);
+	/** 空知识库把固定成本压到最小，预算就能稳定落在「装得下一部分」的区间 */
+	const emptyKb = { tips: [], packs: [] };
+
+	it('未设置预算时注入全部记录，标题写明条数', () => {
+		const { messages, budget } = buildAnalysisAssembly({
+			submissions: many,
+			stats: stats40,
+			profile: null,
+			kb: emptyKb,
+		});
+		const content = messages[messages.length - 1].content;
+
+		expect(budget.injectedSubmissions).toBe(40);
+		expect(budget.totalSubmissions).toBe(40);
+		expect(budget.budget).toBeNull();
+		expect(content).toContain('## 最近提交记录（40 条 / 共 40 条）');
+		// 全部注入时不必声明「更早的没注入」
+		expect(content).not.toContain('更早的提交没有注入');
+	});
+
+	it('预算不足时只注入最近的一部分，并显式声明裁剪', () => {
+		const { messages, budget } = buildAnalysisAssembly({
+			submissions: many,
+			stats: stats40,
+			profile: null,
+			kb: emptyKb,
+			contextBudget: 2_500,
+		});
+		const content = messages[messages.length - 1].content;
+
+		expect(budget.injectedSubmissions).toBeGreaterThan(0);
+		expect(budget.injectedSubmissions).toBeLessThan(40);
+		expect(content).toContain(`## 最近提交记录（${String(budget.injectedSubmissions)} 条 / 共 40 条）`);
+		expect(content).toContain('更早的提交没有注入');
+		// 注入的必须是最近的那几条
+		expect(content).toContain('P2039');
+		expect(content).not.toContain('P2000');
+	});
+
+	it('估算总量落在安全线以内，因此不会触发超预算拦截', () => {
+		const { budget } = buildAnalysisAssembly({
+			submissions: many,
+			stats: stats40,
+			profile: null,
+			kb: emptyKb,
+			contextBudget: 2_500,
+		});
+
+		expect(budget.estimatedTokens).toBeLessThanOrEqual(2_500 * 0.9);
+		expect(budget.overBudget).toBe(false);
+	});
+
+	it('固定成本就吃光预算时如实标记超预算，而不是硬发出去', () => {
+		const { messages, budget } = buildAnalysisAssembly({
+			submissions: many,
+			stats: stats40,
+			profile: null,
+			kb: emptyKb,
+			contextBudget: 100,
+		});
+		const content = messages[messages.length - 1].content;
+
+		expect(budget.injectedSubmissions).toBe(0);
+		expect(budget.overBudget).toBe(true);
+		expect(content).toContain('本次注入预算不足以容纳任何提交记录');
+	});
+
+	it('system 规则要求不要把没注入的记录当成不存在', () => {
+		const system = buildAnalysisMessages({
+			submissions,
+			stats,
+			profile: null,
+			kb: knowledgeBase,
+		})[0].content;
+
+		expect(system).toContain('不要把没注入的记录当成不存在');
 	});
 });

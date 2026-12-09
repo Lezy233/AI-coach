@@ -1350,6 +1350,15 @@ a.analysis-problem:focus-visible {
   overflow-wrap: anywhere;
 }
 
+.inspector-warning {
+  margin: 0 0 14px;
+  padding: 8px 12px;
+  border-radius: 8px;
+  background: var(--accent-bg);
+  color: var(--color-warning);
+  font-size: 14px;
+}
+
 .kb-version {
   padding: 1px 6px;
   border-radius: 6px;

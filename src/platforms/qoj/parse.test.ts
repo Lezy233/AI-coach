@@ -25,7 +25,28 @@ describe("parseQojSubmissions", () => {
         difficulty: null,
         tags: [],
       },
+      metrics: {
+        language: "C++20",
+        timeMs: 18,
+        memoryKb: 4456,
+        // Length 列是 "7.6kb"，换算成字节并取整
+        codeLength: 7782,
+      },
     });
+  });
+
+  it("CE 行的耗时与内存是 \"/\"，必须解析为 null 而不是 0", () => {
+    const compileError = submissions[1];
+
+    expect(compileError.metrics.timeMs).toBeNull();
+    expect(compileError.metrics.memoryKb).toBeNull();
+    // 长度列在 CE 行仍有值：代码交上去了，只是没跑起来
+    expect(compileError.metrics.codeLength).toBe(102);
+  });
+
+  it("带小数的耗时按原值保留", () => {
+    expect(submissions[0].metrics.timeMs).toBe(18);
+    expect(submissions[2].metrics.timeMs).toBe(2001);
   });
 
   it("data-score / data-full 缺失时保持 null，不等于 0 分", () => {

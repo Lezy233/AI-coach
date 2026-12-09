@@ -1,8 +1,11 @@
 import { useId, useState, type FormEvent } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
 import {
+  PROFILE_GOAL_LABELS,
+  PROFILE_GOALS,
   PROFILE_LEVEL_LABELS,
   PROFILE_LEVELS,
+  type ProfileGoal,
   type ProfileLevel,
 } from '../domain/profile'
 import { Note } from './Note'
@@ -13,6 +16,7 @@ type ProfileStatus = 'idle' | 'busy' | 'success' | 'error'
 type ProfileDraft = {
   displayName: string
   level: ProfileLevel
+  goal: ProfileGoal
   focus: string
   shortTermGoal: string
   longTermGoal: string
@@ -26,6 +30,7 @@ function toDraft(record: UserProfileRecord | null): ProfileDraft {
     return {
       displayName: '',
       level: 'unspecified',
+      goal: 'unspecified',
       focus: '',
       shortTermGoal: '',
       longTermGoal: '',
@@ -37,6 +42,7 @@ function toDraft(record: UserProfileRecord | null): ProfileDraft {
   return {
     displayName: record.displayName,
     level: record.level,
+    goal: record.goal,
     focus: record.focus,
     shortTermGoal: record.shortTermGoal,
     longTermGoal: record.longTermGoal,
@@ -91,6 +97,8 @@ export function ProfilePanel() {
       <Note summary="这些字段会怎么影响建议">
         画像只保存在本机，生成分析或咨询时随 prompt 发送给模型；留空即视为未提供该信息。
         「水平定位」只影响建议的粒度，不会切换话术，定位变了历史分析仍然连续。
+        「训练目标」决定平台广度与是否建议打比赛：选蓝桥杯时教练按洛谷单平台专题训练给建议，
+        选 XCPC 时会要求拓宽到 Codeforces / AtCoder / 牛客并多打比赛或 VP。
         「每周可投入题量」是建议推荐量的上限，填你实际能做完的题数，而不是理想值。
       </Note>
 
@@ -113,6 +121,7 @@ type ProfileFormProps = {
 function ProfileForm({ initial, describedBy }: ProfileFormProps) {
   const nameId = useId()
   const levelId = useId()
+  const goalId = useId()
   const focusId = useId()
   const shortId = useId()
   const longId = useId()
@@ -143,6 +152,7 @@ function ProfileForm({ initial, describedBy }: ProfileFormProps) {
         id: PROFILE_RECORD_ID,
         displayName: draft.displayName.trim(),
         level: draft.level,
+        goal: draft.goal,
         focus: draft.focus.trim(),
         shortTermGoal: draft.shortTermGoal.trim(),
         longTermGoal: draft.longTermGoal.trim(),
@@ -194,6 +204,22 @@ function ProfileForm({ initial, describedBy }: ProfileFormProps) {
           {PROFILE_LEVELS.map((level) => (
             <option key={level} value={level}>
               {PROFILE_LEVEL_LABELS[level]}
+            </option>
+          ))}
+        </select>
+      </div>
+
+      <div className="settings-field">
+        <label htmlFor={goalId}>训练目标</label>
+        <select
+          id={goalId}
+          value={draft.goal}
+          disabled={isBusy}
+          onChange={(event) => update({ goal: event.target.value as ProfileGoal })}
+        >
+          {PROFILE_GOALS.map((goal) => (
+            <option key={goal} value={goal}>
+              {PROFILE_GOAL_LABELS[goal]}
             </option>
           ))}
         </select>

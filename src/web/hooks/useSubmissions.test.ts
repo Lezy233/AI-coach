@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Submission } from "../../domain/submission";
+import { EMPTY_SUBMISSION_METRICS, type Submission } from "../../domain/submission";
 import useSubmissions from "./useSubmissions";
 
 const { bulkGet, bulkPut, put, setSubs, toArray } = vi.hoisted(() => ({
@@ -34,6 +34,7 @@ const batch: Submission[] = [
     submitStatus: "NAC",
     submitScore: 70,
     submitContest: null,
+    metrics: EMPTY_SUBMISSION_METRICS,
     problem: {
       platform: "Luogu",
       id: "T684526",
@@ -49,6 +50,7 @@ const batch: Submission[] = [
     submitStatus: "AC",
     submitScore: 100,
     submitContest: null,
+    metrics: EMPTY_SUBMISSION_METRICS,
     problem: {
       platform: "Luogu",
       id: "T684525",
