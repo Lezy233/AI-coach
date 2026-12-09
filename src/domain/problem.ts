@@ -5,6 +5,13 @@ export type Problem = {
 	id: string;
 	name: string;
 	difficulty: number | null;
+	/**
+	 * 平台给出的算法标签，目前只有 Codeforces 提供（`problem.tags`）。
+	 *
+	 * 其它平台一律是空数组而不是 `undefined`：统计、prompt 与指纹都不必到处判空，
+	 * 代价是导入侧对缺字段的旧包做一次归一化（见 `parseProblemRecord`）。
+	 */
+	tags: string[];
 };
 
 /**

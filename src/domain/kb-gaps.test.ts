@@ -28,6 +28,7 @@ const knowledgeBase: KnowledgeBase = {
 					id: 'P3372',
 					name: '区间求和',
 					difficulty: 3,
+					tags: [],
 					topics: ['线段树', 'dprate 优化'],
 				},
 			],

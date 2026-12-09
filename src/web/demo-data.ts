@@ -71,6 +71,8 @@ export function buildDemoSubmissions(now: Date = new Date()): Submission[] {
 			id: seed.id,
 			name: seed.name,
 			difficulty: seed.difficulty,
+			// 示例数据是洛谷题，没有平台标签
+			tags: [],
 		},
 	}));
 }

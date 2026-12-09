@@ -8,7 +8,7 @@ import {
 	type BackupConsultTurn,
 	type BackupPayload,
 } from './backup-format'
-import { putSubmissions } from './submission-store'
+import { putSubmissions, readSubmissions } from './submission-store'
 import {
 	db,
 	PROFILE_RECORD_ID,
@@ -121,7 +121,7 @@ function sortConsultTurns(turns: BackupConsultTurn[]): BackupConsultTurn[] {
 /** 汇总本机全部用户数据，供导出使用 */
 export async function readBackupSource(): Promise<BackupPayload> {
 	const [submissions, logs, consultLogs, profileRecord, lists] = await Promise.all([
-		db.submissions.toArray(),
+		readSubmissions(),
 		db.analysisLog.orderBy('createdAt').toArray(),
 		db.consultLog.orderBy('createdAt').toArray(),
 		db.profile.get(PROFILE_RECORD_ID),

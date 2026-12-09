@@ -34,6 +34,7 @@ const payload: BackupPayload = {
         id: "T684526",
         name: "伊波恩·弗塔根的抄本",
         difficulty: 3,
+        tags: [],
       },
     },
     {
@@ -48,6 +49,7 @@ const payload: BackupPayload = {
         id: "1900D",
         name: "Small GCD",
         difficulty: 1800,
+        tags: [],
       },
     },
   ],
@@ -121,6 +123,7 @@ const payload: BackupPayload = {
           id: "P3371",
           name: "【模板】单源最短路径（弱化版）",
           difficulty: 2,
+          tags: [],
         },
       ],
       createdAt: new Date("2026-11-01T08:00:00.000Z"),
@@ -220,6 +223,7 @@ describe("parseBackup", () => {
       id: "P3371",
       name: "【模板】单源最短路径（弱化版）",
       difficulty: 2,
+      tags: [],
     });
   });
 

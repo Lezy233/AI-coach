@@ -15,6 +15,7 @@ const candidates = new Map<string, AnalysisCandidate>([
 				id: 'P4779',
 				name: '【模板】单源最短路径（标准版）',
 				difficulty: 3,
+				tags: [],
 			},
 			source: 'pack-luogu-lyj-06-graph',
 			sourceKind: 'kb-pack',
@@ -23,7 +24,7 @@ const candidates = new Map<string, AnalysisCandidate>([
 	[
 		'Luogu/P1001',
 		{
-			problem: { platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1 },
+			problem: { platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1, tags: [] },
 			source: 'submission',
 			sourceKind: 'submission',
 		},

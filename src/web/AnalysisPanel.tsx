@@ -23,6 +23,7 @@ import {
   readAnalysisDueDismissal,
   writeAnalysisDueDismissal,
 } from './analysis-due'
+import { readSubmissions } from './submission-store'
 
 type AnalysisStatus = 'idle' | 'busy' | 'success' | 'error'
 
@@ -218,7 +219,7 @@ export function AnalysisPanel() {
     setMessage('正在读取提交记录…')
 
     try {
-      const submissions = await db.submissions.toArray()
+      const submissions = await readSubmissions()
 
       if (submissions.length === 0) {
         throw new Error('暂无提交记录，请先导入 JSON。')

@@ -106,6 +106,7 @@ function toExportProblem(problem: Problem): Record<string, unknown> {
 		id: problem.id,
 		name: problem.name,
 		difficulty: problem.difficulty,
+		tags: problem.tags,
 	}
 }
 

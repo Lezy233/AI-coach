@@ -27,6 +27,7 @@ function makeSubmission(overrides: Partial<Submission> = {}): Submission {
 			id: 'P1001',
 			name: 'A+B Problem',
 			difficulty: 1,
+			tags: [],
 		},
 		...overrides,
 	}
@@ -95,7 +96,9 @@ describe('computeAnalysisFingerprint', () => {
 			makeSubmission({ submitStatus: 'WA' }),
 			makeSubmission({ submitScore: 60 }),
 			makeSubmission({ submitTime: new Date('2025-11-13T00:00:00.000Z') }),
-			makeSubmission({ problem: { platform: 'Luogu', id: 'P1002', name: '过河卒', difficulty: 2 } }),
+			makeSubmission({ problem: { platform: 'Luogu', id: 'P1002', name: '过河卒', difficulty: 2, tags: [] } }),
+			// 标签会进 prompt，因此必须进指纹
+			makeSubmission({ problem: { platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1, tags: ['greedy'] } }),
 		]) {
 			const next = await computeAnalysisFingerprint(baseInput({ submissions: [changed] }))
 			expect(next).not.toBe(base)

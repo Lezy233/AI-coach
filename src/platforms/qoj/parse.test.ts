@@ -23,6 +23,7 @@ describe("parseQojSubmissions", () => {
         // 行内文本是 "#9545. Magical Set"，题号前缀必须剥离
         name: "Magical Set",
         difficulty: null,
+        tags: [],
       },
     });
   });

@@ -14,6 +14,7 @@ import { useSettings } from './hooks/useSettings'
 import { MarkdownBlocks } from './MarkdownBlocks'
 import { Note } from './Note'
 import { db, PROFILE_RECORD_ID, type ConsultLogEntry } from './storage/db'
+import { readSubmissions } from './submission-store'
 
 type ConsultStatus = 'idle' | 'busy' | 'success' | 'error'
 
@@ -56,7 +57,6 @@ function ProblemChip({ problem }: { problem: ConsultProblemRef }) {
     platform: problem.platform,
     id: problem.id,
     name: problem.name ?? '',
-    difficulty: problem.difficulty,
   })
 
   if (href === null) {
@@ -207,7 +207,7 @@ export function ConsultPanel() {
 
     try {
       const [submissions, profileRecord, lists, latestLog] = await Promise.all([
-        db.submissions.toArray(),
+        readSubmissions(),
         db.profile.get(PROFILE_RECORD_ID),
         db.problemLists.toArray(),
         db.analysisLog.orderBy('createdAt').reverse().first(),

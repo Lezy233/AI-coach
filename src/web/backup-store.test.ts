@@ -118,6 +118,7 @@ function makePayload(): BackupPayload {
           id: "T684526",
           name: "伊波恩·弗塔根的抄本",
           difficulty: 3,
+          tags: [],
         },
       },
       {
@@ -132,6 +133,7 @@ function makePayload(): BackupPayload {
           id: "1900D",
           name: "Small GCD",
           difficulty: 1800,
+          tags: [],
         },
       },
     ],

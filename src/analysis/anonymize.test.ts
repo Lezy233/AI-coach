@@ -15,6 +15,7 @@ function makeSubmission(overrides: Partial<Submission> = {}): Submission {
 			id: 'T684525',
 			name: '隔墙花影旧相知',
 			difficulty: 1,
+			tags: [],
 		},
 		...overrides,
 	};
@@ -66,6 +67,7 @@ describe('redactSubmissions', () => {
 				id: 'T684525',
 				name: '隔墙花影旧相知',
 				difficulty: 1,
+				tags: [],
 			},
 		});
 		expect(record).not.toHaveProperty('submitId');

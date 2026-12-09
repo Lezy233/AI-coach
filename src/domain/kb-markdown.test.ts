@@ -30,6 +30,7 @@ describe('parsePackMarkdown', () => {
 					id: 'P1996',
 					name: '约瑟夫问题',
 					difficulty: 2,
+					tags: [],
 					topics: ['模拟', '队列'],
 				},
 				{
@@ -37,6 +38,7 @@ describe('parsePackMarkdown', () => {
 					id: '1234B',
 					name: '',
 					difficulty: null,
+					tags: [],
 					topics: [],
 				},
 			],

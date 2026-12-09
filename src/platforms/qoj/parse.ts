@@ -70,8 +70,9 @@ function readProblem(row: Element): Submission["problem"] {
 		platform: QOJ_PLATFORM,
 		id: problemId,
 		name: name === "" ? problemId : name,
-		// QOJ 列表页不提供难度
+		// QOJ 列表页既不提供难度也不提供标签
 		difficulty: null,
+		tags: [],
 	};
 }
 

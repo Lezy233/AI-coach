@@ -17,7 +17,7 @@ function makePack(id: string, name: string, tags: string[], problems: KbPack['pr
 }
 
 function packProblem(id: string, difficulty: number | null, topics: string[]): KbPack['problems'][number] {
-	return { platform: 'Luogu', id, name: `题目 ${id}`, difficulty, topics };
+	return { platform: 'Luogu', id, name: `题目 ${id}`, difficulty, tags: [], topics };
 }
 
 function tip(id: string, title: string, body: string, tags: string[]): KbTip {
@@ -52,6 +52,7 @@ function makeSubmission(index: number): Submission {
 			id: `P${2000 + index}`,
 			name: `题目 ${index}`,
 			difficulty: 3,
+			tags: [],
 		},
 	};
 }
@@ -76,9 +77,9 @@ const lists: ProblemList[] = [
 		name: '我的线段树题单',
 		problems: [
 			// 与知识库题单同名同号：候选来源应仍以知识库为准
-			{ platform: 'Luogu', id: 'P3372', name: '线段树模板', difficulty: 5 },
-			{ platform: 'Luogu', id: 'P1002', name: '过河卒', difficulty: 2 },
-			{ platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1 },
+			{ platform: 'Luogu', id: 'P3372', name: '线段树模板', difficulty: 5, tags: [] },
+			{ platform: 'Luogu', id: 'P1002', name: '过河卒', difficulty: 2, tags: [] },
+			{ platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1, tags: [] },
 		],
 		createdAt: new Date('2025-11-01T00:00:00.000Z'),
 		updatedAt: new Date('2025-11-20T00:00:00.000Z'),
@@ -149,7 +150,7 @@ describe('buildConsultMessages', () => {
 
 		expect(content).toContain('已按你的问题命中展开 1 个题单的题目清单（pack-segment-tree）');
 		expect(candidates.get('Luogu/P3372')).toStrictEqual({
-			problem: { platform: 'Luogu', id: 'P3372', name: '题目 P3372', difficulty: 5, topics: ['线段树'] },
+			problem: { platform: 'Luogu', id: 'P3372', name: '题目 P3372', difficulty: 5, tags: [], topics: ['线段树'] },
 			source: 'pack-segment-tree',
 			sourceKind: 'kb-pack',
 		});
@@ -174,7 +175,7 @@ describe('buildConsultMessages', () => {
 				submitStatus: 'AC',
 				submitScore: 100,
 				submitContest: null,
-				problem: { platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1 },
+				problem: { platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1, tags: [] },
 			},
 		];
 		const { messages, candidates } = buildConsultMessages({

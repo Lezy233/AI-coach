@@ -19,6 +19,7 @@ function makeKb(): KnowledgeBase {
 						id: 'P1001',
 						name: 'A+B Problem',
 						difficulty: 1,
+						tags: [],
 						topics: ['顺序结构'],
 					},
 					{
@@ -26,6 +27,7 @@ function makeKb(): KnowledgeBase {
 						id: 'P1002',
 						name: '',
 						difficulty: null,
+						tags: [],
 						topics: [],
 					},
 				],
@@ -71,6 +73,7 @@ describe('parseKnowledgeBase', () => {
 							id: '1234B',
 							name: 'Set of Strangers',
 							difficulty: 2,
+							tags: [],
 							topics: ['贪心'],
 						},
 					],

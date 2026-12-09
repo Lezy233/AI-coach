@@ -122,6 +122,8 @@ function parsePackProblem(value: unknown, path: string): KbPackProblem {
 		id: readText(record, 'id', label),
 		name: readText(record, 'name', label, true),
 		difficulty,
+		// 知识库题单的知识点是人工标注（`topics`），与平台标签是两回事
+		tags: [],
 		topics: readTags(record, 'topics', label),
 	};
 }
@@ -247,6 +249,7 @@ function canonicalize(knowledgeBase: KnowledgeBase): string {
 				id: problem.id,
 				name: problem.name,
 				difficulty: problem.difficulty,
+				tags: [...problem.tags],
 				topics: [...problem.topics],
 			})),
 		}));

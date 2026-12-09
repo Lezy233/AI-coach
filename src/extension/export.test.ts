@@ -15,6 +15,7 @@ const submission: Submission = {
     id: "T684525",
     name: "隔墙花影旧相知",
     difficulty: 1,
+    tags: [],
   },
 };
 

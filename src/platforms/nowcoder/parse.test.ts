@@ -32,6 +32,7 @@ describe("parseNowCoderSubmissions", () => {
         id: "285347",
         name: "三角谜题",
         difficulty: null,
+        tags: [],
       },
     });
   });

@@ -6,7 +6,7 @@ const candidates = new Map<string, ConsultCandidate>([
 	[
 		'Luogu/P3372',
 		{
-			problem: { platform: 'Luogu', id: 'P3372', name: '线段树模板', difficulty: 5 },
+			problem: { platform: 'Luogu', id: 'P3372', name: '线段树模板', difficulty: 5, tags: [] },
 			source: 'pack-segment-tree',
 			sourceKind: 'kb-pack',
 		},
@@ -14,7 +14,7 @@ const candidates = new Map<string, ConsultCandidate>([
 	[
 		'Luogu/P1001',
 		{
-			problem: { platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1 },
+			problem: { platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1, tags: [] },
 			source: 'list-local',
 			sourceKind: 'list',
 		},

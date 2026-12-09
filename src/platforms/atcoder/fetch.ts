@@ -157,6 +157,8 @@ function parseItem(item: RawItem): ParsedItem {
 				// 抓取时先落题目 id；题名与难度在收尾时按资源表补全
 				name: problemId,
 				difficulty: null,
+				// AtCoder 没有标签概念，kenkoooo 的资源表也不提供
+				tags: [],
 			},
 		},
 	};

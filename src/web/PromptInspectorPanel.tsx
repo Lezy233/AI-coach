@@ -11,6 +11,7 @@ import { resolveAnalysisParams } from './analysis-params'
 import { contextBudgetBounds } from './model-catalog'
 import { useSettings } from './hooks/useSettings'
 import { db, PROFILE_RECORD_ID } from './storage/db'
+import { readSubmissions } from './submission-store'
 
 type PreviewMode = 'analysis' | 'consult'
 
@@ -42,7 +43,7 @@ export function PromptInspectorPanel() {
 
   const source = useLiveQuery(async () => {
     const [submissions, profile, lists, latestLog] = await Promise.all([
-      db.submissions.toArray(),
+      readSubmissions(),
       db.profile.get(PROFILE_RECORD_ID),
       db.problemLists.toArray(),
       db.analysisLog.orderBy('createdAt').reverse().first(),

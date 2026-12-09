@@ -30,6 +30,18 @@ export type DifficultyDistribution = {
 	byDifficulty: Record<string, number>;
 };
 
+/**
+ * 用户已通过题目的标签分布（按题目去重）。
+ *
+ * 目前只有 Codeforces 提供平台标签，因此其它平台不会出现在结果里——
+ * 没有标签的平台不是「标签数为 0」，而是根本不参与这项统计。
+ */
+export type TagDistribution = {
+	platform: Platform;
+	/** 标签 → 至少 AC 过一次的去重题目数；按次数降序，同次数按标签字典序 */
+	byTag: Record<string, number>;
+};
+
 export type SubmissionStats = {
 	total: number; 											// 总提交数
 	accepted: number; 									// 通过的提交数
@@ -37,6 +49,7 @@ export type SubmissionStats = {
 	byVerdict: Record<Verdict, number>; // 各判定次数
 	byDay: Record<string, number>;   		// 按本地日期统计的提交数(2001-01-11: 5)
 	acceptedByDifficulty: DifficultyDistribution[]; // 已通过题目的难度分布（分平台）
+	acceptedByTag: TagDistribution[]; // 已通过题目的标签分布（分平台）
 };
 
 export function computeStats(submissions: Submission[]): SubmissionStats {
@@ -110,12 +123,54 @@ export function computeStats(submissions: Submission[]): SubmissionStats {
 			),
 		}));
 
+	// 标签与难度无关：难度缺失的题（如未定级题）照样有标签，因此单独去重一遍
+	const passedTags = new Map<string, { platform: Platform; tags: readonly string[] }>();
+
+	for (const submission of submissions) {
+		if (submission.submitStatus !== 'AC') {
+			continue;
+		}
+
+		const { platform, id, tags } = submission.problem;
+
+		if (tags.length === 0) {
+			continue;
+		}
+
+		passedTags.set(`${platform}\u0000${id}`, { platform, tags });
+	}
+
+	const tagCounts = new Map<Platform, Map<string, number>>();
+
+	for (const { platform, tags } of passedTags.values()) {
+		const counts = tagCounts.get(platform) ?? new Map<string, number>();
+
+		// 同一道题里重复出现的标签只算一次
+		for (const tag of new Set(tags)) {
+			counts.set(tag, (counts.get(tag) ?? 0) + 1);
+		}
+
+		tagCounts.set(platform, counts);
+	}
+
+	const acceptedByTag: TagDistribution[] = [...tagCounts.entries()]
+		.sort((left, right) => (left[0] < right[0] ? -1 : left[0] > right[0] ? 1 : 0))
+		.map(([platform, counts]) => ({
+			platform,
+			byTag: Object.fromEntries(
+				[...counts.entries()]
+					.sort((left, right) => (right[1] - left[1]) || (left[0] < right[0] ? -1 : 1))
+					.map(([tag, count]) => [tag, count]),
+			),
+		}));
+
 	return {
 		total,
 		accepted,
 		acceptedRate,
 		byVerdict,
 		byDay,
-		acceptedByDifficulty
+		acceptedByDifficulty,
+		acceptedByTag,
 	};
 }

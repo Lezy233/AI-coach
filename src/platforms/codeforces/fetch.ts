@@ -154,6 +154,22 @@ function toVerdict(raw: string, score: number | null): Verdict {
 	return CODEFORCES_VERDICT[raw] ?? "UKE";
 }
 
+/**
+ * 读 `problem.tags`。
+ *
+ * 契约里这是必填的 `string[]`，gym 题常为空数组；缺失或类型不符一律归一为空数组——
+ * 标签只影响统计视图，缺了不该让整条提交记录解析失败。
+ */
+function readProblemTags(problem: Record<string, unknown>): string[] {
+	const tags = problem.tags;
+
+	if (!Array.isArray(tags)) {
+		return [];
+	}
+
+	return tags.filter((tag): tag is string => typeof tag === "string" && tag !== "");
+}
+
 function readContest(raw: Record<string, unknown>): Record<string, unknown> | null {
 	const author = raw.author;
 
@@ -251,6 +267,7 @@ function parseStatusItem(raw: unknown, id: number): ParsedStatus {
 				id: problemId,
 				name,
 				difficulty: readNumber(problem, "rating"),
+				tags: readProblemTags(problem),
 			},
 		},
 	};

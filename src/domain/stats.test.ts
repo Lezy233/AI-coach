@@ -15,6 +15,7 @@ function makeSubmission(overrides: Partial<Submission>): Submission {
       id: "P1",
       name: "测试题目",
       difficulty: null,
+      tags: [],
     },
     ...overrides,
   };
@@ -63,6 +64,7 @@ describe("computeStats", () => {
       },
       byDay: {},
       acceptedByDifficulty: [],
+      acceptedByTag: [],
     });
   });
 
@@ -94,6 +96,7 @@ describe("computeStats", () => {
         "2025-01-01": 5,
       },
       acceptedByDifficulty: [],
+      acceptedByTag: [],
     });
   });
 
@@ -102,27 +105,27 @@ describe("computeStats", () => {
       makeSubmission({
         submitId: 1,
         submitStatus: "AC",
-        problem: { platform: "Luogu", id: "P1001", name: "A", difficulty: 1 },
+        problem: { platform: "Luogu", id: "P1001", name: "A", difficulty: 1, tags: [] },
       }),
       makeSubmission({
         submitId: 2,
         submitStatus: "AC",
-        problem: { platform: "Luogu", id: "P1001", name: "A", difficulty: 1 },
+        problem: { platform: "Luogu", id: "P1001", name: "A", difficulty: 1, tags: [] },
       }),
       makeSubmission({
         submitId: 3,
         submitStatus: "AC",
-        problem: { platform: "Luogu", id: "P1002", name: "B", difficulty: 3 },
+        problem: { platform: "Luogu", id: "P1002", name: "B", difficulty: 3, tags: [] },
       }),
       makeSubmission({
         submitId: 4,
         submitStatus: "AC",
-        problem: { platform: "Codeforces", id: "1A", name: "C", difficulty: 1400 },
+        problem: { platform: "Codeforces", id: "1A", name: "C", difficulty: 1400, tags: [] },
       }),
       makeSubmission({
         submitId: 5,
         submitStatus: "WA",
-        problem: { platform: "Luogu", id: "P1003", name: "D", difficulty: 5 },
+        problem: { platform: "Luogu", id: "P1003", name: "D", difficulty: 5, tags: [] },
       }),
     ];
 
@@ -137,7 +140,7 @@ describe("computeStats", () => {
       makeSubmission({
         submitId: 1,
         submitStatus: "AC",
-        problem: { platform: "QOJ", id: "100", name: "X", difficulty: null },
+        problem: { platform: "QOJ", id: "100", name: "X", difficulty: null, tags: [] },
       }),
     ];
 
@@ -165,6 +168,66 @@ describe("computeStats", () => {
     expect(computeStats(submissions).byDay).toStrictEqual({
       "2025-11-13": 3,
     });
+  });
+
+  it("标签分布按题目去重、按平台分组，没有标签的平台不出现", () => {
+    const submissions = [
+      // 同一道题 AC 两次只算一次；一题多标签分别计入
+      makeSubmission({
+        submitId: 1,
+        submitStatus: "AC",
+        problem: { platform: "Codeforces", id: "1A", name: "A", difficulty: 800, tags: ["greedy", "math"] },
+      }),
+      makeSubmission({
+        submitId: 2,
+        submitStatus: "AC",
+        problem: { platform: "Codeforces", id: "1A", name: "A", difficulty: 800, tags: ["greedy", "math"] },
+      }),
+      makeSubmission({
+        submitId: 3,
+        submitStatus: "AC",
+        problem: { platform: "Codeforces", id: "2B", name: "B", difficulty: 1200, tags: ["greedy"] },
+      }),
+      // 未 AC 的题不进标签分布
+      makeSubmission({
+        submitId: 4,
+        submitStatus: "WA",
+        problem: { platform: "Codeforces", id: "3C", name: "C", difficulty: 1600, tags: ["dp"] },
+      }),
+      // 难度缺失不影响标签统计
+      makeSubmission({
+        submitId: 5,
+        submitStatus: "AC",
+        problem: { platform: "Codeforces", id: "4D", name: "D", difficulty: null, tags: ["dp"] },
+      }),
+      // 洛谷没有平台标签，整个平台不出现在结果里
+      makeSubmission({
+        submitId: 6,
+        submitStatus: "AC",
+        problem: { platform: "Luogu", id: "P1001", name: "E", difficulty: 2, tags: [] },
+      }),
+    ];
+
+    expect(computeStats(submissions).acceptedByTag).toStrictEqual([
+      { platform: "Codeforces", byTag: { greedy: 2, math: 1, dp: 1 } },
+    ]);
+  });
+
+  it("标签分布按次数降序，同次数按标签字典序", () => {
+    const submissions = [
+      makeSubmission({
+        submitId: 1,
+        submitStatus: "AC",
+        problem: { platform: "Codeforces", id: "1A", name: "A", difficulty: 800, tags: ["b", "c"] },
+      }),
+      makeSubmission({
+        submitId: 2,
+        submitStatus: "AC",
+        problem: { platform: "Codeforces", id: "2B", name: "B", difficulty: 800, tags: ["a"] },
+      }),
+    ];
+
+    expect(Object.keys(computeStats(submissions).acceptedByTag[0].byTag)).toStrictEqual(["a", "b", "c"]);
   });
 
   it("不把部分通过的 NAC 计入通过数", () => {

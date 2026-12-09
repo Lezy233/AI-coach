@@ -10,6 +10,7 @@ import {
 import { getProblemUrl } from './analysis-log'
 import { Note } from './Note'
 import { db } from './storage/db'
+import { readSubmissions } from './submission-store'
 
 type ListsStatus = 'idle' | 'busy' | 'success' | 'error'
 
@@ -73,7 +74,7 @@ export function ProblemListsPanel() {
   const [pendingDeleteId, setPendingDeleteId] = useState<string | null>(null)
 
   const lists = useLiveQuery(() => db.problemLists.toArray(), [])
-  const submissions = useLiveQuery(() => db.submissions.toArray(), [])
+  const submissions = useLiveQuery(() => readSubmissions(), [])
 
   const isBusy = status === 'busy'
   const orderedLists = lists === undefined

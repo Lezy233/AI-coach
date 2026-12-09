@@ -20,7 +20,7 @@ function problem(
 	topics: string[],
 	name = `题目 ${id}`,
 ): KbPack['problems'][number] {
-	return { platform: 'Luogu', id, name, difficulty, topics };
+	return { platform: 'Luogu', id, name, difficulty, tags: [], topics };
 }
 
 function tip(id: string, title: string, body: string, tags: string[]): KbTip {
@@ -56,7 +56,7 @@ const submissions: Submission[] = [
 		submitStatus: 'AC',
 		submitScore: 100,
 		submitContest: null,
-		problem: { platform: 'Luogu', id: 'P4779', name: '单源最短路径', difficulty: 4 },
+		problem: { platform: 'Luogu', id: 'P4779', name: '单源最短路径', difficulty: 4, tags: [] },
 	},
 ];
 

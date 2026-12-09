@@ -2,7 +2,7 @@ import { useEffect, useState } from 'react'
 import { db } from '../storage/db'
 import type { Platform } from '../../domain/platform'
 import type { Submission, Verdict } from '../../domain/submission'
-import { putSubmissions } from '../submission-store'
+import { putSubmissions, readSubmissions } from '../submission-store'
 
 function useSubmissions() {
   const [subs, setSubs] = useState<Submission[]>([]);
@@ -10,7 +10,7 @@ function useSubmissions() {
   useEffect(() => {
     let cancelled = false; // cancelled 只防卸载不防覆盖
 
-    db.submissions.toArray().then((rows) => {
+    readSubmissions().then((rows) => {
       if (!cancelled) {
         setSubs(rows);
       }
@@ -23,7 +23,7 @@ function useSubmissions() {
 
   /** 外部直接改库（如整机备份恢复）之后，用它把界面状态同步回来 */
   const refresh = async () => {
-    setSubs(await db.submissions.toArray());
+    setSubs(await readSubmissions());
   };
 
   const importSubmissions = async (batch: Submission[]) => {

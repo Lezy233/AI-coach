@@ -519,9 +519,37 @@
   text-align: left;
 }
 
+.stats-platforms {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin-top: 12px;
+}
+
+.stats-platform {
+  min-height: 32px;
+  padding: 4px 12px;
+  border: 1px solid var(--border);
+  border-radius: 999px;
+  background: var(--bg);
+  color: var(--text);
+  font: 500 13px/1.4 var(--sans);
+  cursor: pointer;
+}
+
+.stats-platform:hover {
+  border-color: var(--border-strong);
+}
+
+.stats-platform[aria-pressed='true'] {
+  border-color: var(--accent-border);
+  background: var(--accent-bg);
+  color: var(--text-h);
+}
+
 .stats-summary {
   display: grid;
-  grid-template-columns: repeat(2, minmax(0, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
   margin: 16px 0 20px;
 }
@@ -558,32 +586,83 @@
   font-weight: 600;
 }
 
-.stats-verdict-list {
+.stats-caption {
+  margin: -4px 0 10px;
+  color: var(--text);
+  font-size: var(--text-xs);
+}
+
+.stats-chart-scroll {
+  overflow-x: auto;
+  padding-bottom: 4px;
+}
+
+/* 窄屏下等比缩放会把坐标轴文字压到看不清，因此保持最小宽度、改为横向滚动 */
+.stats-chart {
+  display: block;
+  width: 100%;
+  min-width: 620px;
+  height: auto;
+}
+
+.stats-chart-grid {
+  stroke: var(--border);
+  stroke-width: 1;
+}
+
+.stats-chart-tick {
+  fill: var(--text);
+  font-size: 12px;
+  font-variant-numeric: tabular-nums;
+}
+
+.stats-chart-bar {
+  fill: var(--chart-1);
+}
+
+.stats-tag {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 20px;
+}
+
+.stats-donut {
+  flex: 0 0 auto;
+  width: 148px;
+  height: 148px;
+}
+
+.stats-tag-legend {
+  flex: 1 1 180px;
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(120px, 1fr));
-  gap: 8px;
+  gap: 4px;
   margin: 0;
   padding: 0;
   list-style: none;
+  font-size: var(--text-sm);
 }
 
-.stats-verdict-list li {
+.stats-tag-legend li {
   display: flex;
   align-items: center;
-  justify-content: space-between;
   gap: 8px;
-  padding: 6px 10px;
-  border-radius: 6px;
-  background: var(--bg);
-  font-size: 14px;
 }
 
-.stats-verdict-name {
+.stats-tag-swatch {
+  flex: 0 0 auto;
+  width: 10px;
+  height: 10px;
+  border-radius: 2px;
+}
+
+.stats-tag-name {
   color: var(--text-h);
-  font-weight: 600;
+  overflow-wrap: anywhere;
 }
 
-.stats-verdict-count {
+.stats-tag-count {
+  margin-left: auto;
   color: var(--text);
   font-variant-numeric: tabular-nums;
 }

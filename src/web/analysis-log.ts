@@ -1,5 +1,4 @@
 import type { Platform } from '../domain/platform';
-import type { Problem } from '../domain/problem';
 
 export type AnalysisLogSummary = {
 	submissionCount: number;
@@ -43,7 +42,15 @@ export function summarizeAnalysisInput(
 	].join(' · ');
 }
 
-const problemUrlBuilders: Record<Platform, (problem: Problem) => string | null> = {
+/**
+ * 生成题目链接只需要平台、题号与题名。
+ *
+ * 体检/咨询结果里的题目引用（`AnalysisProblemRef` / `ConsultProblemRef`）不是完整的
+ * `Problem`（没有平台标签），因此这里按结构收窄，调用方不必为了拼链接而补字段。
+ */
+export type ProblemUrlInput = { platform: Platform; id: string; name: string };
+
+const problemUrlBuilders: Record<Platform, (problem: ProblemUrlInput) => string | null> = {
 	Luogu: ({ id }) => `https://www.luogu.com.cn/problem/${encodeURIComponent(id)}`,
 	Codeforces: ({ id, name }) => {
 		const contestMatch = /^(\d+)([A-Za-z]\d*)$/.exec(id);
@@ -79,7 +86,7 @@ const problemUrlBuilders: Record<Platform, (problem: Problem) => string | null> 
 /**
  * 把题目映射到 OJ 题目页；无法确定链接时返回 null。
  */
-export function getProblemUrl(problem: Problem): string | null {
+export function getProblemUrl(problem: ProblemUrlInput): string | null {
 	const builder = problemUrlBuilders[problem.platform];
 
 	if (builder === undefined) {

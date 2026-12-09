@@ -136,8 +136,9 @@ function parseRow(row: Element): Submission {
 			platform: NOWCODER_PLATFORM,
 			id: problemMatched[1],
 			name: name === "" ? problemMatched[1] : name,
-			// 该页不提供难度
+			// 该页既不提供难度也不提供标签
 			difficulty: null,
+			tags: [],
 		},
 	};
 }

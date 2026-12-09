@@ -7,6 +7,7 @@ function problem(overrides: Partial<KbPackProblem> = {}): KbPackProblem {
 		id: 'P1001',
 		name: 'A+B Problem',
 		difficulty: 1,
+		tags: [],
 		topics: ['模拟'],
 		...overrides,
 	};

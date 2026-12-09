@@ -39,6 +39,7 @@ const batch: Submission[] = [
       id: "T684526",
       name: "伊波恩·弗塔根的抄本",
       difficulty: 3,
+      tags: [],
     },
   },
   {
@@ -53,6 +54,7 @@ const batch: Submission[] = [
       id: "T684525",
       name: "隔墙花影旧相知",
       difficulty: 1,
+      tags: [],
     },
   },
 ];

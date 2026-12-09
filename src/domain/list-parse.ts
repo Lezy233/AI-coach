@@ -139,6 +139,8 @@ export function parsePastedProblems(text: string): ParsePastedProblemsResult {
 				id: match.id,
 				name: '',
 				difficulty: null,
+				// 只解析题号，不抓题目详情，因此没有平台标签
+				tags: [],
 			});
 		}
 	}

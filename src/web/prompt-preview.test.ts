@@ -20,6 +20,7 @@ function makeSubmission(overrides: Partial<Submission> = {}): Submission {
 			id: 'P1001',
 			name: 'A+B Problem',
 			difficulty: 1,
+			tags: [],
 		},
 		...overrides,
 	}

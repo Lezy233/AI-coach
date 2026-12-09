@@ -40,6 +40,9 @@ function canonicalSubmission(submission: Submission): Record<string, unknown> {
 			id: submission.problem.id,
 			name: submission.problem.name,
 			difficulty: submission.problem.difficulty,
+			// 标签会随 problem 一起进 prompt，因此必须进指纹：
+			// 否则「补了标签却复用旧结果」会让体检看起来没生效
+			tags: submission.problem.tags,
 		},
 	}
 }
@@ -92,7 +95,8 @@ export function buildFingerprintPayload({
 		.map(canonicalSubmission)
 
 	return JSON.stringify({
-		version: 3,
+		// v4：提交记录新增平台标签，载荷形状变了，旧指纹必须整体失效
+		version: 4,
 		// 修改 prompt 后必须让 PROMPT_VERSION +1，旧结果才会失效
 		promptVersion: PROMPT_VERSION,
 		// 知识库内任何条目改动都会改变 KB_VERSION，同样让旧结果失效

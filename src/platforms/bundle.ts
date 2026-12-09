@@ -73,6 +73,27 @@ function invalidRecord(path: string): Error {
 }
 
 /**
+ * 读取题目标签。
+ *
+ * 缺字段视为「该平台不提供标签」（洛谷 / QOJ / 牛客 / AtCoder 的导出都没有这一项），
+ * 归一化为空数组；但字段存在却不是「非空字符串数组」时仍然整包拒绝——
+ * 那说明导出侧拼装出错，静默丢弃会让统计悄悄少掉一截。
+ */
+function readProblemTags(input: UnknownRecord, path: string): string[] {
+	const tags = input.tags;
+
+	if (tags === undefined || tags === null) {
+		return [];
+	}
+
+	if (!Array.isArray(tags) || !tags.every((tag) => typeof tag === "string" && tag !== "")) {
+		throw invalidRecord(path);
+	}
+
+	return [...tags];
+}
+
+/**
  * 收窄单条题目记录。
  *
  * @param path 错误信息里的定位串，如 `submission[3]`、`lists[0].problems[2]`
@@ -108,6 +129,7 @@ export function parseProblemRecord(
 		id: input.id,
 		name: input.name,
 		difficulty: input.difficulty,
+		tags: readProblemTags(input, path),
 	};
 }
 

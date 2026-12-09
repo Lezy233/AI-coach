@@ -103,6 +103,8 @@ function toSubmission(input: RawLuoguRecord): Submission {
 			id: input.problem.pid,
 			name: input.problem.name,
 			difficulty: input.problem.difficulty,
+			// 洛谷的算法标签只在题目详情页，记录列表不提供
+			tags: [],
 		},
 	};
 }

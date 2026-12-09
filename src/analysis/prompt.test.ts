@@ -31,6 +31,7 @@ const submissions: Submission[] = [
 			id: 'P1001',
 			name: 'A+B Problem',
 			difficulty: 1,
+			tags: [],
 		},
 	},
 	{
@@ -45,6 +46,7 @@ const submissions: Submission[] = [
 			id: 'P1002',
 			name: '过河卒',
 			difficulty: 2,
+			tags: [],
 		},
 	},
 ];
@@ -307,6 +309,7 @@ describe('题目白名单与候选集', () => {
 					id: problem!.id,
 					name: problem!.name,
 					difficulty: problem!.difficulty,
+					tags: [],
 				},
 			},
 		];
@@ -391,8 +394,8 @@ describe('提交记录脱敏', () => {
 			'2025-11-13T12:00:00.000Z',
 		]);
 		expect(records.map((record) => record.problem)).toStrictEqual([
-			{ platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1 },
-			{ platform: 'Luogu', id: 'P1002', name: '过河卒', difficulty: 2 },
+			{ platform: 'Luogu', id: 'P1001', name: 'A+B Problem', difficulty: 1, tags: [] },
+			{ platform: 'Luogu', id: 'P1002', name: '过河卒', difficulty: 2, tags: [] },
 		]);
 	});
 
@@ -420,6 +423,7 @@ describe('提交记录脱敏', () => {
 					id: 'P1000',
 					name: '更早的题',
 					difficulty: 1,
+					tags: [],
 				},
 			},
 		];
