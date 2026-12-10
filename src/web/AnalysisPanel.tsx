@@ -1,14 +1,17 @@
-import { useId, useRef, useState } from 'react'
+import { useId, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import type { AnalysisResult } from '../domain/analysis'
-import type { Problem } from '../domain/problem'
+import type { AnalysisProblemRef, AnalysisResult } from '../domain/analysis'
+import { buildAdviceLedger, type AdviceLedgerEntry } from '../domain/advice-ledger'
 import type { SubmissionStats } from '../domain/stats'
 import { computeStats } from '../domain/stats'
-import { requestAnalysis } from '../analysis/client'
+import { requestChatCompletion } from '../analysis/client'
+import { formatOverBudgetMessage } from '../analysis/budget'
 import { parseAnalysisResultJson } from '../analysis/parse'
 import { buildAnalysisMessages } from '../analysis/prompt'
+import { knowledgeBase } from '../kb'
 import { useSettings } from './hooks/useSettings'
 import { resolveBaseUrl } from './ai-providers'
+import { resolveAnalysisParams } from './analysis-params'
 import { db, PROFILE_RECORD_ID } from './storage/db'
 import {
   FOLLOW_UP_STATUS_LABELS,
@@ -16,8 +19,23 @@ import {
   summarizeAnalysisInput,
 } from './analysis-log'
 import { computeAnalysisFingerprint } from './analysis-fingerprint'
+import {
+  evaluateAnalysisDue,
+  isAnalysisDueDismissed,
+  readAnalysisDueDismissal,
+  writeAnalysisDueDismissal,
+} from './analysis-due'
+import { readSubmissions } from './submission-store'
 
 type AnalysisStatus = 'idle' | 'busy' | 'success' | 'error'
+
+/**
+ * 参与「已给建议台账」的历史体检条数。
+ *
+ * 台账只需要覆盖最近若干轮：更早的建议早已被后续轮次覆盖或失效，
+ * 全量读出来既浪费也撑大 prompt。
+ */
+const ADVICE_HISTORY_LIMIT = 12
 
 function formatLogDate(value: Date): string {
   return new Intl.DateTimeFormat('zh-CN', {
@@ -27,23 +45,32 @@ function formatLogDate(value: Date): string {
   }).format(value)
 }
 
-function ProblemLink({ problem }: { problem: Problem }) {
-  const label = `${problem.id} ${problem.name}`.trim()
-  const href = getProblemUrl(problem)
-
-  if (href === null) {
-    return <span className="analysis-problem">{label}</span>
-  }
+function ProblemRef({ reference }: { reference: AnalysisProblemRef }) {
+  const label = `${reference.id} ${reference.name}`.trim()
+  const href = getProblemUrl(reference)
+  const source = reference.source === 'submission'
+    ? '你提交过的题'
+    : `知识库题单 ${reference.source}`
 
   return (
-    <a
-      className="analysis-problem"
-      href={href}
-      target="_blank"
-      rel="noopener noreferrer"
-    >
-      {label}
-    </a>
+    <li>
+      {href === null ? (
+        <span className="analysis-problem">{label}</span>
+      ) : (
+        <a
+          className="analysis-problem"
+          href={href}
+          target="_blank"
+          rel="noopener noreferrer"
+        >
+          {label}
+        </a>
+      )}
+      {reference.reason !== '' && (
+        <p className="analysis-problem-reason">{reference.reason}</p>
+      )}
+      <p className="analysis-problem-source">{source}</p>
+    </li>
   )
 }
 
@@ -65,10 +92,11 @@ function SuggestionList({ suggestions }: { suggestions: AnalysisResult['suggesti
           )}
           {suggestion.relatedProblems.length > 0 && (
             <ul className="analysis-problems">
-              {suggestion.relatedProblems.map((problem) => (
-                <li key={`${problem.platform}-${problem.id}`}>
-                  <ProblemLink problem={problem} />
-                </li>
+              {suggestion.relatedProblems.map((reference) => (
+                <ProblemRef
+                  key={`${reference.platform}-${reference.id}`}
+                  reference={reference}
+                />
               ))}
             </ul>
           )}
@@ -84,13 +112,6 @@ function ResultView({ result }: { result: AnalysisResult }) {
     <article className="analysis-result">
       <h3>总结</h3>
       <p className="analysis-summary">{result.summary}</p>
-
-      {result.masteryProfile !== undefined && (
-        <>
-          <h3>掌握情况</h3>
-          <p className="analysis-summary">{result.masteryProfile}</p>
-        </>
-      )}
 
       <h3>建议</h3>
       <SuggestionList suggestions={result.suggestions} />
@@ -123,23 +144,63 @@ function ResultView({ result }: { result: AnalysisResult }) {
 /**
  * 分析面板：按钮触发一次真实 LLM 分析，结果写入 analysisLog，
  * 面板本身始终从 analysisLog 读最近一条记录渲染。
+ *
+ * 「该做体检了」只是提示：静态网页没有后台，自动调用会消耗 API 额度且无法中止，
+ * 因此判定结果只渲染成一句话，调用永远由用户点击触发。
  */
 export function AnalysisPanel() {
   const { settings, ready } = useSettings()
   const titleId = useId()
   const [status, setStatus] = useState<AnalysisStatus>('idle')
-  const [message, setMessage] = useState('点击“生成分析”开始。')
+  const [message, setMessage] = useState('')
+  const [dismissal, setDismissal] = useState(readAnalysisDueDismissal)
   const controllerRef = useRef<AbortController | null>(null)
 
-  const latestLog = useLiveQuery(
-    () => db.analysisLog.orderBy('createdAt').reverse().first(),
-    [],
-  )
-  const logCount = useLiveQuery(() => db.analysisLog.count(), [], 0)
+  // 三项一起读：分开读会出现「提交数已到、上一条体检还没读出来」的闪烁，
+  // 那时会被误判成「从未体检」
+  const snapshot = useLiveQuery(async () => {
+    const [submissionCount, logCount, latest] = await Promise.all([
+      db.submissions.count(),
+      db.analysisLog.count(),
+      db.analysisLog.orderBy('createdAt').reverse().first(),
+    ])
+
+    return { submissionCount, logCount, latest: latest ?? null }
+  }, [])
 
   const configured = settings.apiKey.trim() !== ''
   const hasApiKey = !ready || configured
   const isBusy = status === 'busy'
+
+  const due = useMemo(() => {
+    if (snapshot === undefined) {
+      return null
+    }
+
+    const now = new Date()
+    const evaluated = evaluateAnalysisDue({
+      submissionCount: snapshot.submissionCount,
+      lastAnalysis: snapshot.latest,
+      now,
+    })
+
+    if (!evaluated.due || isAnalysisDueDismissed(dismissal, snapshot.submissionCount, now)) {
+      return null
+    }
+
+    return evaluated
+  }, [snapshot, dismissal])
+
+  const handleDismissDue = () => {
+    if (snapshot === undefined) {
+      return
+    }
+
+    const now = new Date()
+
+    writeAnalysisDueDismissal(snapshot.submissionCount, now)
+    setDismissal({ submissionCount: snapshot.submissionCount, dismissedAt: now })
+  }
 
   const handleAnalyze = async () => {
     if (controllerRef.current !== null) {
@@ -151,13 +212,13 @@ export function AnalysisPanel() {
 
     if (apiKey === '') {
       setStatus('error')
-      setMessage('尚未配置 API Key，请先在「AI 配置」中填写并保存。')
+      setMessage('尚未配置 API Key，请先到「设置 › AI 配置」填写并保存。')
       return
     }
 
     if (model === '') {
       setStatus('error')
-      setMessage('尚未配置模型，请先在「AI 配置」中选择并保存。')
+      setMessage('尚未配置模型，请先到「设置 › AI 配置」选择并保存。')
       return
     }
 
@@ -168,22 +229,38 @@ export function AnalysisPanel() {
     setMessage('正在读取提交记录…')
 
     try {
-      const submissions = await db.submissions.toArray()
+      const submissions = await readSubmissions()
 
       if (submissions.length === 0) {
         throw new Error('暂无提交记录，请先导入 JSON。')
       }
 
       const stats: SubmissionStats = computeStats(submissions)
-      const previousLog = await db.analysisLog
+      // 台账要按时间升序：首次/最近日期与「上次跟进状态」都依赖顺序
+      const history = await db.analysisLog
         .orderBy('createdAt')
         .reverse()
-        .first()
+        .limit(ADVICE_HISTORY_LIMIT)
+        .toArray()
+      const previousLog = history[0] ?? null
+      const adviceLedger: AdviceLedgerEntry[] = buildAdviceLedger(
+        [...history].reverse().map((entry) => ({
+          createdAt: entry.createdAt,
+          result: entry.result,
+        })),
+      )
+      // 画像现读现用：用户在「用户画像」面板保存后无需重新加载页面。
+      // 必须在算指纹之前读——画像进 prompt，也就必须进指纹。
+      const profileRecord = await db.profile.get(PROFILE_RECORD_ID)
 
-      // 输入指纹一致说明提交快照与模型配置都没变，直接复用已有结果，不再调用模型。
+      // 输入指纹一致说明提交快照、画像、上一轮结果与模型配置都没变，
+      // 直接复用已有结果，不再调用模型。
       const inputHash = await computeAnalysisFingerprint({
         submissions,
         config: settings,
+        profile: profileRecord ?? null,
+        previousResult: previousLog?.result ?? null,
+        adviceLedger,
       })
 
       if (previousLog?.inputHash === inputHash) {
@@ -194,33 +271,56 @@ export function AnalysisPanel() {
 
       setMessage('正在生成分析，请稍候…')
 
-      // 画像现读现用：用户在「用户画像」面板保存后无需重新加载页面
-      const profileRecord = await db.profile.get(PROFILE_RECORD_ID)
+      const params = resolveAnalysisParams(settings)
+      const assembly = buildAnalysisMessages({
+        submissions,
+        stats,
+        profile: profileRecord ?? null,
+        kb: knowledgeBase,
+        previousResult: previousLog?.result ?? null,
+        adviceLedger,
+        contextBudget: params.contextBudget,
+      })
 
-      const content = await requestAnalysis(
-        buildAnalysisMessages({
-          submissions,
-          stats,
-          profile: profileRecord ?? null,
-          previousResult: previousLog?.result ?? null,
-        }),
-        { apiKey, model, baseUrl: resolveBaseUrl(settings), signal: controller.signal },
-      )
+      // 拦在发请求之前：超长输入在各家厂商上的表现不一（400、截断、或悄悄丢掉尾部小节），
+      // 用户只看到「分析失败」无从下手。预算核算由组装层给出，与注入内容同源。
+      if (assembly.budget.overBudget) {
+        setStatus('error')
+        setMessage(formatOverBudgetMessage(assembly.budget))
+        return
+      }
+
+      const content = await requestChatCompletion(assembly.messages, {
+        apiKey,
+        model,
+        baseUrl: resolveBaseUrl(settings),
+        signal: controller.signal,
+        maxTokens: params.maxTokens,
+        extraBody: params.extraBody,
+      })
 
       setMessage('正在校验分析结果…')
 
-      const result = parseAnalysisResultJson(content)
-      const entry = {
+      // 白名单与本次注入同源：候选集由同一次组装给出，不各自重算
+      const { result, rejected } = parseAnalysisResultJson(content, {
+        candidates: assembly.candidates,
+      })
+
+      await db.analysisLog.add({
         createdAt: new Date(),
         result,
         inputSummary: summarizeAnalysisInput(submissions),
         inputHash,
-      }
-
-      await db.analysisLog.add(entry)
+        submissionCount: submissions.length,
+        rejected,
+      })
 
       setStatus('success')
-      setMessage(`分析完成，已保存（${submissions.length} 条提交记录）。`)
+      setMessage(
+        rejected.length === 0
+          ? `分析完成，已保存（${submissions.length} 条提交记录）。`
+          : `分析完成，已保存（${submissions.length} 条提交记录）；有 ${rejected.length} 个引用题目不在候选范围内，已剔除。`,
+      )
     } catch (error) {
       if (error instanceof DOMException && error.name === 'AbortError') {
         setStatus('idle')
@@ -240,6 +340,9 @@ export function AnalysisPanel() {
     controllerRef.current?.abort()
   }
 
+  const latestLog = snapshot?.latest ?? null
+  const logCount = snapshot?.logCount ?? 0
+
   return (
     <section
       className="analysis-panel"
@@ -247,6 +350,20 @@ export function AnalysisPanel() {
       aria-busy={isBusy}
     >
       <h2 id={titleId}>AI 分析</h2>
+
+      {due !== null && (
+        <div className="analysis-due" role="note">
+          <p>{due.reason}建议做一次体检。</p>
+          <button
+            type="button"
+            className="analysis-due-dismiss"
+            onClick={handleDismissDue}
+            disabled={isBusy}
+          >
+            稍后提醒
+          </button>
+        </div>
+      )}
 
       <div className="analysis-toolbar">
         <button
@@ -262,31 +379,39 @@ export function AnalysisPanel() {
             取消
           </button>
         )}
-        <span className="analysis-history">历史记录：{logCount} 条</span>
       </div>
 
       {!hasApiKey && (
         <p className="analysis-warning" role="note">
-          尚未配置 API Key，请先在下方「AI 配置」中填写并保存。
+          尚未配置 API Key，请先到「设置 › AI 配置」填写并保存。
         </p>
       )}
 
-      <p
-        className="analysis-feedback"
-        data-kind={status}
-        role={status === 'error' ? 'alert' : 'status'}
-        aria-live="polite"
-      >
-        {message}
-      </p>
+      {message !== '' && (
+        <p
+          className="analysis-feedback"
+          data-kind={status}
+          role={status === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          {message}
+        </p>
+      )}
 
-      {latestLog === undefined ? (
+      {snapshot === undefined ? (
+        <p className="analysis-empty">正在读取本地数据…</p>
+      ) : latestLog === null ? (
         <p className="analysis-empty">还没有分析记录，点击上方按钮生成第一条。</p>
       ) : (
         <>
           <p className="analysis-log-meta">
-            {formatLogDate(latestLog.createdAt)} · {latestLog.inputSummary}
+            {`${formatLogDate(latestLog.createdAt)} · ${latestLog.inputSummary} · 历史共 ${logCount} 条`}
           </p>
+          {latestLog.rejected !== undefined && latestLog.rejected.length > 0 && (
+            <p className="analysis-rejected" role="note">
+              {`本次有 ${latestLog.rejected.length} 个引用题目不在候选范围内，已剔除：${latestLog.rejected.map((item) => item.key).join('、')}`}
+            </p>
+          )}
           <ResultView result={latestLog.result} />
         </>
       )}

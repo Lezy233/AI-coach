@@ -157,6 +157,18 @@ function parseItem(item: RawItem): ParsedItem {
 				// 抓取时先落题目 id；题名与难度在收尾时按资源表补全
 				name: problemId,
 				difficulty: null,
+				// AtCoder 没有标签概念，kenkoooo 的资源表也不提供
+				tags: [],
+			},
+			metrics: {
+				// 契约 §2：language 是展示串，如 "C++ 20 (gcc 12.2)"
+				language: readString(item.record, "language"),
+				// 契约标注 execution_time 可空：实测 CE 记录为 null，500 条中 5 条为 null
+				timeMs: readNumber(item.record, "execution_time"),
+				// kenkoooo 的提交列表不提供内存占用
+				memoryKb: null,
+				// 契约 §2：length 是源码字节数
+				codeLength: readNumber(item.record, "length"),
 			},
 		},
 	};

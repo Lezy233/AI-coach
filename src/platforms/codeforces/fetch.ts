@@ -154,6 +154,22 @@ function toVerdict(raw: string, score: number | null): Verdict {
 	return CODEFORCES_VERDICT[raw] ?? "UKE";
 }
 
+/**
+ * 读 `problem.tags`。
+ *
+ * 契约里这是必填的 `string[]`，gym 题常为空数组；缺失或类型不符一律归一为空数组——
+ * 标签只影响统计视图，缺了不该让整条提交记录解析失败。
+ */
+function readProblemTags(problem: Record<string, unknown>): string[] {
+	const tags = problem.tags;
+
+	if (!Array.isArray(tags)) {
+		return [];
+	}
+
+	return tags.filter((tag): tag is string => typeof tag === "string" && tag !== "");
+}
+
 function readContest(raw: Record<string, unknown>): Record<string, unknown> | null {
 	const author = raw.author;
 
@@ -176,6 +192,17 @@ function readContest(raw: Record<string, unknown>): Record<string, unknown> | nu
 	}
 
 	return Object.keys(contest).length > 0 ? contest : null;
+}
+
+/**
+ * 字节 → KB。
+ *
+ * 领域模型统一用 KB（洛谷、牛客原生就是 KB），因此 Codeforces 的字节数必须换算。
+ * 取整而非保留小数：内存占用本身是量级指标，1.5KB 的精度没有意义，
+ * 还会让统计里的分位数出现无意义的长小数。
+ */
+function toKilobytes(bytes: number | null): number | null {
+	return bytes === null ? null : Math.round(bytes / 1024);
 }
 
 type ParsedStatus =
@@ -251,6 +278,17 @@ function parseStatusItem(raw: unknown, id: number): ParsedStatus {
 				id: problemId,
 				name,
 				difficulty: readNumber(problem, "rating"),
+				tags: readProblemTags(problem),
+			},
+			metrics: {
+				// 契约标注为展示串而非稳定枚举（形如 "C++23 (GCC 14-64, msys2)"），
+				// 原样保留：编译器版本本身有诊断价值
+				language: readString(raw, "programmingLanguage"),
+				timeMs: readNumber(raw, "timeConsumedMillis"),
+				// 契约 §2：memoryConsumedBytes 单位是**字节**，领域模型统一用 KB
+				memoryKb: toKilobytes(readNumber(raw, "memoryConsumedBytes")),
+				// Codeforces 列表层不提供源码长度
+				codeLength: null,
 			},
 		},
 	};

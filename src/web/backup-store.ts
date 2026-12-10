@@ -2,12 +2,18 @@ import type { AnalysisResult } from '../domain/analysis'
 import type { ProblemList } from '../domain/problem-list'
 import type { UserProfile } from '../domain/profile'
 import type { Submission } from '../domain/submission'
-import { toExportAnalysisResult, type BackupPayload } from './backup-format'
-import { putSubmissions } from './submission-store'
+import {
+	toExportAnalysisResult,
+	toExportConsultTurn,
+	type BackupConsultTurn,
+	type BackupPayload,
+} from './backup-format'
+import { putSubmissions, readSubmissions } from './submission-store'
 import {
 	db,
 	PROFILE_RECORD_ID,
 	type AnalysisLogEntry,
+	type ConsultLogEntry,
 	type UserProfileRecord,
 } from './storage/db'
 
@@ -32,6 +38,11 @@ export type BackupImportSummary = {
 		/** 与库中已有结果的正文完全相同、因而未重复写入的条数 */
 		skipped: number
 	}
+	consultHistory: {
+		added: number
+		/** 与库中已有记录完全相同、因而未重复写入的条数 */
+		skipped: number
+	}
 	lists: UpsertCount
 	/** 包里 profile 为 null 时保留本地画像，不做删除 */
 	profile: 'restored' | 'unchanged'
@@ -40,9 +51,25 @@ export type BackupImportSummary = {
 function toProfile(record: UserProfileRecord): UserProfile {
 	return {
 		displayName: record.displayName,
+		level: record.level,
 		goal: record.goal,
+		focus: record.focus,
+		shortTermGoal: record.shortTermGoal,
+		longTermGoal: record.longTermGoal,
+		weeklyProblems: record.weeklyProblems,
 		notes: record.notes,
 		updatedAt: record.updatedAt,
+	}
+}
+
+function toConsultTurn(entry: ConsultLogEntry): BackupConsultTurn {
+	return {
+		createdAt: entry.createdAt,
+		sessionId: entry.sessionId,
+		question: entry.question,
+		result: entry.result,
+		rejected: entry.rejected,
+		inputSummary: entry.inputSummary,
 	}
 }
 
@@ -75,11 +102,29 @@ function sortLists(lists: ProblemList[]): ProblemList[] {
 	})
 }
 
+/** 咨询记录按时间升序，同一时刻按会话 id 与问题兜底，保证导出结果稳定可比 */
+function sortConsultTurns(turns: BackupConsultTurn[]): BackupConsultTurn[] {
+	return [...turns].sort((left, right) => {
+		const byTime = left.createdAt.getTime() - right.createdAt.getTime()
+
+		if (byTime !== 0) {
+			return byTime
+		}
+
+		if (left.sessionId !== right.sessionId) {
+			return left.sessionId.localeCompare(right.sessionId)
+		}
+
+		return left.question.localeCompare(right.question)
+	})
+}
+
 /** 汇总本机全部用户数据，供导出使用 */
 export async function readBackupSource(): Promise<BackupPayload> {
-	const [submissions, logs, profileRecord, lists] = await Promise.all([
-		db.submissions.toArray(),
+	const [submissions, logs, consultLogs, profileRecord, lists] = await Promise.all([
+		readSubmissions(),
 		db.analysisLog.orderBy('createdAt').toArray(),
+		db.consultLog.orderBy('createdAt').toArray(),
 		db.profile.get(PROFILE_RECORD_ID),
 		db.problemLists.toArray(),
 	])
@@ -88,6 +133,7 @@ export async function readBackupSource(): Promise<BackupPayload> {
 		profile: profileRecord === undefined ? null : toProfile(profileRecord),
 		submissions: sortSubmissions(submissions),
 		analysisHistory: logs.map((entry) => entry.result),
+		consultHistory: sortConsultTurns(consultLogs.map(toConsultTurn)),
 		lists: sortLists(lists),
 	}
 }
@@ -163,6 +209,57 @@ async function appendAnalysisHistory(
 	return { added: entries.length, skipped }
 }
 
+/** 咨询记录的规范化字符串，用作「同一条咨询」的判等依据 */
+function consultTurnKey(turn: BackupConsultTurn): string {
+	return JSON.stringify(toExportConsultTurn(turn))
+}
+
+/**
+ * 追加咨询记录。
+ *
+ * 与分析历史不同，这里**保留原始 `createdAt` 与 `sessionId`**：会话分组、
+ * 轮次顺序与「接着上一轮追问」都依赖它们，重新分配时间会把同一次咨询的追问拆散。
+ *
+ * 去重按整条记录的规范化内容（含时间与会话 id），因此重复导入同一个包不会堆出
+ * 重复记录，而同一个问题在不同时间问两次仍会各自保留——咨询不做指纹去重，
+ * 重复提问本来就是用户的权利。
+ */
+async function appendConsultHistory(
+	turns: BackupConsultTurn[],
+): Promise<BackupImportSummary['consultHistory']> {
+	const existing = await db.consultLog.toArray()
+	const seenKeys = new Set(
+		existing.map((entry) => consultTurnKey(toConsultTurn(entry))),
+	)
+	const entries: ConsultLogEntry[] = []
+	let skipped = 0
+
+	for (const turn of turns) {
+		const key = consultTurnKey(turn)
+
+		if (seenKeys.has(key)) {
+			skipped += 1
+			continue
+		}
+
+		seenKeys.add(key)
+		entries.push({
+			createdAt: turn.createdAt,
+			sessionId: turn.sessionId,
+			question: turn.question,
+			result: turn.result,
+			rejected: turn.rejected,
+			inputSummary: turn.inputSummary,
+		})
+	}
+
+	if (entries.length > 0) {
+		await db.consultLog.bulkAdd(entries)
+	}
+
+	return { added: entries.length, skipped }
+}
+
 async function upsertLists(lists: ProblemList[]): Promise<UpsertCount> {
 	if (lists.length === 0) {
 		return { added: 0, overwritten: 0 }
@@ -186,13 +283,17 @@ export async function applyBackup(
 	payload: BackupPayload,
 	now: Date = new Date(),
 ): Promise<BackupImportSummary> {
-	// 单事务：任一步失败整体回滚，避免出现「提交记录进了、分析历史没进」的半套数据
+	// 单事务：任一步失败整体回滚，避免出现「提交记录进了、分析历史没进」的半套数据。
+	// 表超过 5 张后 Dexie 的变长参数重载不再匹配，改用数组形式登记
 	return db.transaction(
 		'rw',
-		db.submissions,
-		db.analysisLog,
-		db.profile,
-		db.problemLists,
+		[
+			db.submissions,
+			db.analysisLog,
+			db.consultLog,
+			db.profile,
+			db.problemLists,
+		],
 		async () => {
 			const submissions = await putSubmissions(payload.submissions)
 			const lists = await upsertLists(payload.lists)
@@ -200,6 +301,7 @@ export async function applyBackup(
 				payload.analysisHistory,
 				now,
 			)
+			const consultHistory = await appendConsultHistory(payload.consultHistory)
 			let profile: BackupImportSummary['profile'] = 'unchanged'
 
 			if (payload.profile !== null) {
@@ -213,6 +315,7 @@ export async function applyBackup(
 					overwritten: submissions.overwritten,
 				},
 				analysisHistory,
+				consultHistory,
 				lists,
 				profile,
 			}

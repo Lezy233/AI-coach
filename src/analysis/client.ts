@@ -12,6 +12,16 @@ export type AnalysisClientOptions = {
 	signal?: AbortSignal;
 	temperature?: number;
 	maxTokens?: number;
+	/**
+	 * 追加到请求体的厂商特定字段（思考档位等），在其它字段之后合并。
+	 * 未设置时不追加任何内容，请求体与改动前完全一致。
+	 */
+	extraBody?: Record<string, unknown>;
+	/**
+	 * 是否要求 JSON 输出。目录标注该模型不支持结构化输出时应传 `false`，
+	 * 否则厂商会直接 400。默认 `true`。
+	 */
+	jsonMode?: boolean;
 };
 
 export const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
@@ -40,48 +50,50 @@ function readApiError(body: unknown): string | undefined {
 		return message;
 	}
 
-	return 'DeepSeek 接口返回错误';
+	return '模型接口返回错误';
 }
 
 function readAssistantContent(body: unknown): string {
 	if (!isObject(body)) {
-		throw new Error('DeepSeek 响应不是 JSON 对象');
+		throw new Error('模型响应不是 JSON 对象');
 	}
 
 	const choices = body.choices;
 
 	if (!Array.isArray(choices) || choices.length === 0) {
-		throw new Error('DeepSeek 响应缺少 choices');
+		throw new Error('模型响应缺少 choices');
 	}
 
 	const choice = choices[0];
 
 	if (!isObject(choice) || !isObject(choice.message)) {
-		throw new Error('DeepSeek 响应缺少 message');
+		throw new Error('模型响应缺少 message');
 	}
 
 	if (choice.finish_reason === 'length') {
-		throw new Error('DeepSeek 输出被截断，请减少输入或重试');
+		throw new Error('模型输出被截断，请减少输入或重试');
 	}
 
 	if (choice.finish_reason === 'content_filter') {
-		throw new Error('DeepSeek 输出被内容过滤，请调整输入或重试');
+		throw new Error('模型输出被内容过滤，请调整输入或重试');
 	}
 
 	const content = choice.message.content;
 
 	if (typeof content !== 'string' || content.trim().length === 0) {
-		throw new Error('DeepSeek 响应内容为空');
+		throw new Error('模型响应内容为空');
 	}
 
 	return content;
 }
 
 /**
- * 调用 DeepSeek 兼容的 Chat Completions 接口，返回 assistant 的原始文本。
- * 结果解析由 parse.ts 负责。
+ * 调用 OpenAI 兼容的 Chat Completions 接口，返回 assistant 的原始文本。
+ *
+ * 体检与咨询两种模式共用这一条通道，区别只在传入的 messages 与结果解析
+ * （`parse.ts` / `consult-parse.ts`）。
  */
-export async function requestAnalysis(
+export async function requestChatCompletion(
 	messages: ChatMessage[],
 	options: AnalysisClientOptions,
 ): Promise<string> {
@@ -90,11 +102,11 @@ export async function requestAnalysis(
 	}
 
 	if (options.apiKey.trim().length === 0) {
-		throw new Error('DeepSeek API Key 不能为空');
+		throw new Error('API Key 不能为空');
 	}
 
 	if (options.model.trim().length === 0) {
-		throw new Error('DeepSeek 模型不能为空');
+		throw new Error('模型不能为空');
 	}
 
 	if (options.signal?.aborted === true) {
@@ -105,8 +117,11 @@ export async function requestAnalysis(
 		model: options.model,
 		messages,
 		stream: false,
-		response_format: { type: 'json_object' },
 	};
+
+	if (options.jsonMode !== false) {
+		requestBody.response_format = { type: 'json_object' };
+	}
 
 	if (options.temperature !== undefined) {
 		requestBody.temperature = options.temperature;
@@ -114,6 +129,11 @@ export async function requestAnalysis(
 
 	if (options.maxTokens !== undefined) {
 		requestBody.max_tokens = options.maxTokens;
+	}
+
+	// 放最后：厂商特定字段应当能覆盖上面的通用字段
+	if (options.extraBody !== undefined) {
+		Object.assign(requestBody, options.extraBody);
 	}
 
 	const endpoint = buildChatCompletionsUrl(
@@ -135,7 +155,7 @@ export async function requestAnalysis(
 	} catch (error) {
 		if (error instanceof TypeError) {
 			throw new Error(
-				`无法直连 ${endpoint.origin}：浏览器跨域（CORS）被拦截或网络不可达，请改用支持浏览器直连的厂商或配置代理。`,
+				`无法直连 ${endpoint.origin}：浏览器跨域（CORS）被拦截、网络不可达，或该域名不在页面的 CSP 白名单里（自定义代理需在构建时通过 CSP_EXTRA_CONNECT 加入）。`,
 				{ cause: error },
 			);
 		}
@@ -159,11 +179,11 @@ export async function requestAnalysis(
 	}
 
 	if (!response.ok) {
-		throw new Error(`DeepSeek HTTP 请求失败：${response.status}`);
+		throw new Error(`模型接口 HTTP 请求失败：${response.status}`);
 	}
 
 	if (!isJson) {
-		throw new Error('DeepSeek 返回的不是 JSON');
+		throw new Error('模型接口返回的不是 JSON');
 	}
 
 	return readAssistantContent(body);

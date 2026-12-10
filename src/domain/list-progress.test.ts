@@ -1,7 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import type { Problem } from './problem';
 import type { ProblemList } from './problem-list';
-import type { Submission } from './submission';
+import { EMPTY_SUBMISSION_METRICS, type Submission } from './submission';
 import { computeListProgress } from './list-progress';
 
 function makeList(problems: Problem[]): ProblemList {
@@ -24,7 +24,8 @@ function makeSubmission(
 		submitStatus: 'WA',
 		submitScore: null,
 		submitContest: null,
-		problem: { platform: 'Luogu', id: 'P1001', name: '', difficulty: null },
+		problem: { platform: 'Luogu', id: 'P1001', name: '', difficulty: null, tags: [] },
+		metrics: EMPTY_SUBMISSION_METRICS,
 		...overrides,
 	};
 }
@@ -34,6 +35,7 @@ const luoguP1001: Problem = {
 	id: 'P1001',
 	name: '',
 	difficulty: null,
+	tags: [],
 };
 
 const luoguP1002: Problem = {
@@ -41,6 +43,7 @@ const luoguP1002: Problem = {
 	id: 'P1002',
 	name: '',
 	difficulty: null,
+	tags: [],
 };
 
 const codeforces1234B: Problem = {
@@ -48,6 +51,7 @@ const codeforces1234B: Problem = {
 	id: '1234B',
 	name: '',
 	difficulty: null,
+	tags: [],
 };
 
 describe('computeListProgress', () => {
@@ -108,14 +112,14 @@ describe('computeListProgress', () => {
 					submitId: 1,
 					platform: 'Codeforces',
 					submitStatus: 'AC',
-					problem: { platform: 'Codeforces', id: 'P1001', name: '', difficulty: null },
+					problem: { platform: 'Codeforces', id: 'P1001', name: '', difficulty: null, tags: [] },
 				}),
 				// 平台不同、id 字符串与 Codeforces 题相同
 				makeSubmission({
 					submitId: 2,
 					platform: 'Luogu',
 					submitStatus: 'AC',
-					problem: { platform: 'Luogu', id: '1234B', name: '', difficulty: null },
+					problem: { platform: 'Luogu', id: '1234B', name: '', difficulty: null, tags: [] },
 				}),
 			],
 		);
@@ -139,7 +143,7 @@ describe('computeListProgress', () => {
 				submitId: 2,
 				platform: 'Codeforces',
 				submitStatus: 'AC',
-				problem: { platform: 'Codeforces', id: '9999Z', name: '', difficulty: null },
+				problem: { platform: 'Codeforces', id: '9999Z', name: '', difficulty: null, tags: [] },
 			}),
 		]);
 

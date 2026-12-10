@@ -1,5 +1,5 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
-import type { Submission } from "../../domain/submission";
+import { EMPTY_SUBMISSION_METRICS, type Submission } from "../../domain/submission";
 import useSubmissions from "./useSubmissions";
 
 const { bulkGet, bulkPut, put, setSubs, toArray } = vi.hoisted(() => ({
@@ -34,11 +34,13 @@ const batch: Submission[] = [
     submitStatus: "NAC",
     submitScore: 70,
     submitContest: null,
+    metrics: EMPTY_SUBMISSION_METRICS,
     problem: {
       platform: "Luogu",
       id: "T684526",
       name: "伊波恩·弗塔根的抄本",
       difficulty: 3,
+      tags: [],
     },
   },
   {
@@ -48,11 +50,13 @@ const batch: Submission[] = [
     submitStatus: "AC",
     submitScore: 100,
     submitContest: null,
+    metrics: EMPTY_SUBMISSION_METRICS,
     problem: {
       platform: "Luogu",
       id: "T684525",
       name: "隔墙花影旧相知",
       difficulty: 1,
+      tags: [],
     },
   },
 ];

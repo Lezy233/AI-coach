@@ -12,7 +12,7 @@ type ImportStatus = 'idle' | 'busy' | 'success' | 'error'
 
 export function ImportPanel({ importSubmissions }: ImportPanelProps) {
   const [status, setStatus] = useState<ImportStatus>('idle')
-  const [message, setMessage] = useState('尚未导入文件。')
+  const [message, setMessage] = useState('')
 
   const handleFileChange = async (event: ChangeEvent<HTMLInputElement>) => {
     const input = event.currentTarget
@@ -55,15 +55,17 @@ export function ImportPanel({ importSubmissions }: ImportPanelProps) {
         aria-describedby="import-feedback"
         onChange={handleFileChange}
       />
-      <p
-        id="import-feedback"
-        className="import-feedback"
-        data-kind={status}
-        role={status === 'error' ? 'alert' : 'status'}
-        aria-live="polite"
-      >
-        {message}
-      </p>
+      {message !== '' && (
+        <p
+          id="import-feedback"
+          className="import-feedback"
+          data-kind={status}
+          role={status === 'error' ? 'alert' : 'status'}
+          aria-live="polite"
+        >
+          {message}
+        </p>
+      )}
     </section>
   )
 }

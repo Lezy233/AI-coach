@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import { EMPTY_SUBMISSION_METRICS } from "../domain/submission";
 import luogu10086 from "../test/fixtures/luogu-10086.json";
 import luogu10087 from "../test/fixtures/luogu-10087.json";
 import luogu10088 from "../test/fixtures/luogu-10088.json";
@@ -24,7 +25,10 @@ describe("parseImportedSubmissions", () => {
         id: "T684526",
         name: "T684526",
         difficulty: null,
+        tags: [],
       },
+      // 旧版导出包没有 metrics：缺失归一为四个 null，而不是整包拒绝
+      metrics: EMPTY_SUBMISSION_METRICS,
     });
     expect(submissions.at(-1)).toStrictEqual({
       platform: "Luogu",
@@ -38,7 +42,10 @@ describe("parseImportedSubmissions", () => {
         id: "P1121",
         name: "P1121",
         difficulty: null,
+        tags: [],
       },
+      // 旧版导出包没有 metrics：缺失归一为四个 null，而不是整包拒绝
+      metrics: EMPTY_SUBMISSION_METRICS,
     });
     expect(submissions.every(({ submitTime }) => submitTime instanceof Date))
       .toBe(true);
@@ -144,6 +151,39 @@ describe("parseImportedSubmissions", () => {
     expect(() => parseImportedSubmissions({
       ...luogu10086,
       submissions: [{ ...luogu10086.submissions[0], platform: "luogu" }],
+    })).toThrow(/字段不符合预期/);
+  });
+
+  it("题目缺 tags 字段时归一为空数组", () => {
+    const submissions = parseImportedSubmissions(luogu10086);
+
+    expect(submissions.every(({ problem }) => Array.isArray(problem.tags))).toBe(true);
+    expect(submissions[0].problem.tags).toStrictEqual([]);
+  });
+
+  it("保留导出文件里的 tags", () => {
+    const submissions = parseImportedSubmissions({
+      ...luogu10086,
+      submissions: [
+        {
+          ...luogu10086.submissions[0],
+          problem: { ...luogu10086.submissions[0].problem, tags: ["greedy", "math"] },
+        },
+      ],
+    });
+
+    expect(submissions[0].problem.tags).toStrictEqual(["greedy", "math"]);
+  });
+
+  it("拒绝 tags 不是非空字符串数组的记录", () => {
+    expect(() => parseImportedSubmissions({
+      ...luogu10086,
+      submissions: [
+        {
+          ...luogu10086.submissions[0],
+          problem: { ...luogu10086.submissions[0].problem, tags: ["greedy", 42] },
+        },
+      ],
     })).toThrow(/字段不符合预期/);
   });
 

@@ -12,6 +12,8 @@ import {
 import { isFetchablePlatform } from "../platforms/fetch";
 import type { Submission } from "../domain/submission";
 import { findAccount } from "./account-store";
+import { ExtensionDownload } from "./ExtensionDownload";
+import { Note } from "./Note";
 import { useAccounts } from "./hooks/useAccounts";
 import { usePlatformSync } from "./hooks/usePlatformSync";
 
@@ -30,7 +32,7 @@ const PLATFORM_SPECS: Record<AccountPlatform, PlatformSpec> = {
     label: "洛谷",
     fieldLabel: "洛谷 UID",
     placeholder: "851600，或粘贴个人主页链接",
-    hint: "这里只做格式校验。数据由浏览器扩展抓取后导出 JSON 导入，UID 与扩展里填写的一致即可。",
+    hint: "这里只做格式校验。数据由浏览器扩展抓取后导出 JSON 导入；扩展在下面的「下载扩展」里拿到，UID 与扩展里填写的一致即可。",
     numeric: true,
   },
   Codeforces: {
@@ -48,6 +50,14 @@ const PLATFORM_SPECS: Record<AccountPlatform, PlatformSpec> = {
     numeric: false,
   },
 };
+
+/**
+ * 需要浏览器扩展才能拿到数据的平台。
+ *
+ * 洛谷的提交列表接口只认同源登录态，页面侧无法直接同步；因此这一行的意义
+ * 不在「绑定」，而在「顺便把入口给到用户」——扩展是链路的起点。
+ */
+const EXTENSION_PLATFORMS: ReadonlySet<AccountPlatform> = new Set<AccountPlatform>(["Luogu"]);
 
 type RowStatus = "idle" | "verifying" | "saved" | "error";
 
@@ -174,7 +184,7 @@ function AccountCard({ account }: { account: PlatformAccount }) {
 }
 
 export function AccountPanel({ subs, importSubmissions }: AccountPanelProps) {
-  const { accounts, ready, save, remove } = useAccounts();
+  const { accounts, save, remove } = useAccounts();
   const {
     states: syncStates,
     sync,
@@ -282,16 +292,9 @@ export function AccountPanel({ subs, importSubmissions }: AccountPanelProps) {
     }
   };
 
-  const summary = ACCOUNT_PLATFORMS.map((platform) => {
-    const saved = findAccount(accounts, platform);
-
-    return `${PLATFORM_SPECS[platform].label} ${saved === undefined ? "—" : saved.handle}`;
-  }).join(" · ");
-
   return (
     <section className="settings-section" aria-labelledby={titleId}>
       <h2 id={titleId}>账号绑定</h2>
-      <p className="settings-summary">当前：{ready ? summary : "正在读取本地账号…"}</p>
 
       <div className="account-list">
         {ACCOUNT_PLATFORMS.map((platform) => {
@@ -358,7 +361,9 @@ export function AccountPanel({ subs, importSubmissions }: AccountPanelProps) {
                 )}
               </div>
 
-              <p className="settings-hint">{spec.hint}</p>
+              <Note summary="数据从哪来">{spec.hint}</Note>
+
+              {EXTENSION_PLATFORMS.has(platform) && <ExtensionDownload />}
 
               {row.message !== "" && (
                 <p

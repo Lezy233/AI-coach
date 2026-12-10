@@ -12,9 +12,9 @@ describe('parsePastedProblems', () => {
 		);
 
 		expect(result.problems).toStrictEqual([
-			{ platform: 'Luogu', id: 'P1001', name: '', difficulty: null },
-			{ platform: 'Luogu', id: 'P1002', name: '', difficulty: null },
-			{ platform: 'Codeforces', id: '1234B', name: '', difficulty: null },
+			{ platform: 'Luogu', id: 'P1001', name: '', difficulty: null, tags: [] },
+			{ platform: 'Luogu', id: 'P1002', name: '', difficulty: null, tags: [] },
+			{ platform: 'Codeforces', id: '1234B', name: '', difficulty: null, tags: [] },
 		]);
 		expect(result.ignoredLines).toStrictEqual(['今天天气不错']);
 	});
@@ -28,7 +28,7 @@ describe('parsePastedProblems', () => {
 		);
 
 		expect(result.problems).toStrictEqual([
-			{ platform: 'Codeforces', id: '1234B', name: '', difficulty: null },
+			{ platform: 'Codeforces', id: '1234B', name: '', difficulty: null, tags: [] },
 		]);
 		expect(result.ignoredLines).toStrictEqual([]);
 	});

@@ -32,3 +32,4 @@ data/exports/*
 
 # environment variables
 .env
+.alma-snapshots

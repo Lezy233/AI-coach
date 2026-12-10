@@ -1,5 +1,6 @@
 import { describe, expect, it, vi } from "vitest";
 import type { Submission } from "../../domain/submission";
+import { EMPTY_SUBMISSION_METRICS } from "../../domain/submission";
 import { isPlatformFetchError } from "../fetch-types";
 import { CODEFORCES_PAGE_SIZE } from "./contract";
 import { codeforcesCursor, fetchCodeforcesSubmissions } from "./fetch";
@@ -34,6 +35,8 @@ type RawOptions = {
 	rating?: number | null;
 	points?: number | null;
 	creationTimeSeconds?: number;
+	/** 缺省给一组标签；传 null 表示响应里没有 tags 字段 */
+	tags?: string[] | null;
 };
 
 function rawStatus(options: RawOptions): Record<string, unknown> {
@@ -49,6 +52,7 @@ function rawStatus(options: RawOptions): Record<string, unknown> {
 			...(options.rating === undefined || options.rating === null
 				? {}
 				: { rating: options.rating }),
+			...(options.tags === null ? {} : { tags: options.tags ?? ["greedy", "math"] }),
 		},
 		author: { members: [{ handle: "tourist" }], participantType: "PRACTICE" },
 		programmingLanguage: "C++23",
@@ -77,7 +81,8 @@ function knownSubmission(submitId: number): Submission {
 		submitStatus: "AC",
 		submitScore: null,
 		submitContest: null,
-		problem: { platform: "Codeforces", id: "1A", name: "Theatre Square", difficulty: 800 },
+		problem: { platform: "Codeforces", id: "1A", name: "Theatre Square", difficulty: 800, tags: [] },
+		metrics: EMPTY_SUBMISSION_METRICS,
 	};
 }
 
@@ -125,11 +130,33 @@ describe("fetchCodeforcesSubmissions", () => {
 			id: "100E",
 			name: "Example",
 			difficulty: 2400,
+			tags: ["greedy", "math"],
 		});
 		expect(first.submitTime.getTime()).toBe(1_700_000_000_000);
 		expect(first.submitContest).toEqual({ contestId: 100, participantType: "PRACTICE" });
 		expect(result.submissions[3].submitScore).toBe(40);
 		expect(result.pages).toBe(1);
+	});
+
+	it("标签缺失或含非字符串项时归一化，不影响记录解析", async () => {
+		const mock = mockFetch([
+			jsonResponse({
+				status: "OK",
+				result: [
+					rawStatus({ id: 20, verdict: "OK", tags: null }),
+					rawStatus({ id: 19, verdict: "OK", tags: ["dp", 42, "", "dp"] as unknown as string[] }),
+				],
+			}),
+		]);
+
+		const result = await fetchCodeforcesSubmissions("tourist", {
+			...noThrottle,
+			fetchImpl: mock.impl,
+		});
+
+		// 字段缺失 → 空数组；非字符串与空串被剔除
+		expect(result.submissions[0].problem.tags).toEqual([]);
+		expect(result.submissions[1].problem.tags).toEqual(["dp", "dp"]);
 	});
 
 	it("splits gym submissions by contestId, not by problem type", async () => {

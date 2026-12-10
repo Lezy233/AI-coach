@@ -1,5 +1,6 @@
 import { beforeEach, describe, expect, it, vi } from "vitest";
 import type { Submission } from "../../domain/submission";
+import { EMPTY_SUBMISSION_METRICS } from "../../domain/submission";
 import { isPlatformFetchError } from "../fetch-types";
 import {
 	ATCODER_PROBLEM_MODELS_RESOURCE,
@@ -81,7 +82,8 @@ function knownSubmission(submitId: number, epochSecond: number): Submission {
 		submitStatus: "AC",
 		submitScore: 100,
 		submitContest: { contestId: "abc300" },
-		problem: { platform: "AtCoder", id: "abc300_a", name: "abc300_a", difficulty: null },
+		problem: { platform: "AtCoder", id: "abc300_a", name: "abc300_a", difficulty: null, tags: [] },
+		metrics: EMPTY_SUBMISSION_METRICS,
 	};
 }
 
@@ -123,6 +125,7 @@ describe("fetchAtCoderSubmissions", () => {
 			id: "abc300_a",
 			name: "abc300_a",
 			difficulty: null,
+			tags: [],
 		});
 		expect(result.submissions[0].submitContest).toEqual({ contestId: "abc300" });
 		expect(result.pages).toBe(1);
@@ -219,6 +222,7 @@ describe("fetchAtCoderSubmissions", () => {
 			id: "arc168_b",
 			name: "Subsegments",
 			difficulty: 1234,
+			tags: [],
 		});
 		expect(mock.calls.some((url) => url.startsWith(ATCODER_PROBLEMS_RESOURCE))).toBe(true);
 		expect(mock.calls.some((url) => url.startsWith(ATCODER_PROBLEM_MODELS_RESOURCE))).toBe(true);

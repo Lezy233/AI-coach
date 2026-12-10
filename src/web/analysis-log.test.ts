@@ -8,6 +8,7 @@ function problem(overrides: Partial<Problem>): Problem {
     id: 'P1001',
     name: 'A+B Problem',
     difficulty: 1,
+    tags: [],
     ...overrides,
   }
 }

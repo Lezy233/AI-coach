@@ -32,8 +32,22 @@ describe("parseNowCoderSubmissions", () => {
         id: "285347",
         name: "三角谜题",
         difficulty: null,
+        tags: [],
+      },
+      // 九列表头的后四列：运行时间(ms) / 使用内存(KB) / 代码长度 / 使用语言
+      metrics: {
+        language: "C++",
+        timeMs: 487,
+        memoryKb: 6552,
+        codeLength: 1838,
       },
     });
+  });
+
+  it("编译错误的耗时与内存是 0 而不是 null", () => {
+    // 契约注明 CE/RE 的耗时可能为 0——那是真实的 0，不能当成缺失
+    expect(submissions[2].metrics.timeMs).toBe(0);
+    expect(submissions[2].metrics.memoryKb).toBe(0);
   });
 
   it("得分可为小数", () => {

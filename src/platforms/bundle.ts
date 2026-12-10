@@ -1,6 +1,11 @@
 import { isPlatform, type Platform } from "../domain/platform";
 import type { Problem } from "../domain/problem";
-import { isVerdict, type Submission } from "../domain/submission";
+import {
+	EMPTY_SUBMISSION_METRICS,
+	isVerdict,
+	type Submission,
+	type SubmissionMetrics,
+} from "../domain/submission";
 import {
 	isFiniteNumber,
 	isInteger,
@@ -73,6 +78,27 @@ function invalidRecord(path: string): Error {
 }
 
 /**
+ * 读取题目标签。
+ *
+ * 缺字段视为「该平台不提供标签」（洛谷 / QOJ / 牛客 / AtCoder 的导出都没有这一项），
+ * 归一化为空数组；但字段存在却不是「非空字符串数组」时仍然整包拒绝——
+ * 那说明导出侧拼装出错，静默丢弃会让统计悄悄少掉一截。
+ */
+function readProblemTags(input: UnknownRecord, path: string): string[] {
+	const tags = input.tags;
+
+	if (tags === undefined || tags === null) {
+		return [];
+	}
+
+	if (!Array.isArray(tags) || !tags.every((tag) => typeof tag === "string" && tag !== "")) {
+		throw invalidRecord(path);
+	}
+
+	return [...tags];
+}
+
+/**
  * 收窄单条题目记录。
  *
  * @param path 错误信息里的定位串，如 `submission[3]`、`lists[0].problems[2]`
@@ -108,6 +134,55 @@ export function parseProblemRecord(
 		id: input.id,
 		name: input.name,
 		difficulty: input.difficulty,
+		tags: readProblemTags(input, path),
+	};
+}
+
+/**
+ * 收窄执行特征。
+ *
+ * 与 `readProblemTags` 同样的口径：字段**缺失**视为「该来源不提供」（归一为 null），
+ * 因为旧版导出包与整机备份包本来就没有这一块；但字段存在却类型不符时整包拒绝——
+ * 那说明导出侧拼装出错，静默丢弃会让统计悄悄少掉一截。
+ */
+function readSubmissionMetrics(input: UnknownRecord, path: string): SubmissionMetrics {
+	const metrics = input.metrics;
+
+	if (metrics === undefined || metrics === null) {
+		return EMPTY_SUBMISSION_METRICS;
+	}
+
+	if (!isObject(metrics)) {
+		throw invalidRecord(`${path}.metrics`);
+	}
+
+	const readMetric = (key: keyof SubmissionMetrics): string | number | null => {
+		const value = metrics[key];
+
+		if (value === undefined || value === null) {
+			return null;
+		}
+
+		if (key === 'language') {
+			if (typeof value !== 'string') {
+				throw invalidRecord(`${path}.metrics.language`);
+			}
+
+			return value === '' ? null : value;
+		}
+
+		if (!isFiniteNumber(value) || value < 0) {
+			throw invalidRecord(`${path}.metrics.${key}`);
+		}
+
+		return value;
+	};
+
+	return {
+		language: readMetric('language') as string | null,
+		timeMs: readMetric('timeMs') as number | null,
+		memoryKb: readMetric('memoryKb') as number | null,
+		codeLength: readMetric('codeLength') as number | null,
 	};
 }
 
@@ -151,6 +226,7 @@ export function parseSubmissionRecord(
 		submitScore: input.submitScore,
 		submitContest: input.submitContest,
 		problem: parseProblemRecord(input.problem, path, platform),
+		metrics: readSubmissionMetrics(input, path),
 	};
 }
 

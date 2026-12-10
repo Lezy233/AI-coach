@@ -8,9 +8,13 @@
     "dev": "vite",
     "build": "tsc -b && vite build",
     "build:extension": "vite build --config vite.config.extension.ts",
+    "pack:extension": "node scripts/pack-extension.mjs",
+    "build:release": "pnpm build && pnpm build:extension && pnpm pack:extension",
     "lint": "eslint .",
     "test": "vitest run",
     "test:watch": "vitest",
+    "sync:catalog": "node scripts/sync-catalog.mjs",
+    "sync:catalog:strict": "node scripts/sync-catalog.mjs --strict",
     "preview": "vite preview"
   },
   "dependencies": {
