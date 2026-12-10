@@ -26,6 +26,7 @@ dist-ssr
 
 # export
 data/exports/*
+interview
 
 # agents
 .workbuddy/*
