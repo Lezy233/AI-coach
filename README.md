@@ -2,7 +2,7 @@
 
 面向算法竞赛练习者的 AI 教练项目。项目计划把 OJ 提交记录抓取、数据整理和 AI 分析串联起来，帮助用户回顾解题表现、发现薄弱环节并制定后续练习计划。
 
-目前支持从洛谷抓取提交记录并导出 JSON；AI Coach 静态站点和模型分析能力仍在开发中。
+目前洛谷 / QOJ / 牛客的提交记录由浏览器扩展在登录态下抓取并导出 JSON，Codeforces / AtCoder 可在站点内直接绑定后同步；站点提供统计视图、体检与咨询双模式教练、题单进度与本地数据备份，全部数据留在浏览器本地。
 
 ## 如何使用
 
@@ -15,9 +15,10 @@
 基于 Manifest V3 的洛谷提交导出工具。content script 在洛谷记录页和用户页中注入操作面板，使用当前登录态请求提交记录，支持文字进度、中止抓取和 JSON 下载。
 
 - 入口：`src/extension/content.ts`
-- 清单：`public/manifest.json`
+- 清单：`extension/manifest.json`（扩展与站点各有自己的静态目录，见「构建产物」）
 - 构建配置：`vite.config.extension.ts`
 - 构建产物：`dist-extension/`
+- 分发包：`dist/extension/ai-coach-extension.zip`（`pnpm pack:extension` 生成，随站点发布）
 
 ### 抓取与解析管线
 
@@ -31,7 +32,7 @@
 
 ### AI Coach 静态站点
 
-基于 React 和 Vite 的 Web 产物，计划承载提交数据展示和 AI 教练交互，并部署到 GitHub Pages。当前支持选择扩展导出的 JSON 文件，将提交记录写入 Dexie 本地数据库，并反馈新增导入和覆盖的记录数。
+基于 React 和 Vite 的 Web 产物，承载提交数据展示、统计、AI 体检与咨询，部署在 GitHub Pages。所有数据存在浏览器 IndexedDB 里，没有自建服务端。
 
 - HTML 入口：`index.html`
 - 应用入口：`src/web/main.tsx`
@@ -69,12 +70,21 @@
 
 ## 构建产物
 
-静态站点和浏览器扩展使用独立的 Vite 配置及输出目录，互不影响。
+静态站点和浏览器扩展使用独立的 Vite 配置、静态目录与输出目录，互不影响：`public/` 只服务站点（favicon 等），`extension/` 只服务扩展（manifest）。
 
 | 产物 | 构建命令 | 配置 | 输出目录 |
 | --- | --- | --- | --- |
 | AI Coach 静态站点 | `pnpm build` | `vite.config.ts` | `dist/` |
 | 洛谷浏览器扩展 | `pnpm build:extension` | `vite.config.extension.ts` | `dist-extension/` |
+| 扩展分发包（zip） | `pnpm pack:extension` | `scripts/pack-extension.mjs` | `dist/extension/` |
+| 站点 + 扩展分发包 | `pnpm build:release` | 依次执行上面三条 | `dist/`（含 `dist/extension/`） |
+
+`dist/extension/` 里有三个文件，全部随站点发布：
+
+- `ai-coach-extension.zip`：稳定文件名，站点「设置 › 账号与画像 › 洛谷」的下载按钮直接链它；
+- `extension-package.json`：版本、体积、sha256、构建时间。页面据此显示「下载扩展 v0.2.0（zip，9 KB）」；未打包安装的扩展不会自动更新，版本号是用户判断要不要重下的唯一依据，因此以 `extension/manifest.json` 为唯一数据源；
+- `index.html`：直接分享目录链接时的落地页（安装四步 + 下载按钮）。
+
 
 ## 本地开发
 
@@ -94,20 +104,43 @@ pnpm dev              # 启动静态站点开发服务器
 pnpm build            # 构建静态站点
 pnpm preview          # 预览静态站点构建产物
 pnpm build:extension  # 构建 MV3 浏览器扩展
+pnpm pack:extension   # 把扩展打成 dist/extension/ai-coach-extension.zip
+pnpm build:release    # 站点 + 扩展 + zip，等于线上发布的那一份产物
 pnpm test             # 运行测试
 pnpm lint             # 运行 ESLint
 ```
 
+本地验证下载链路（`dist/extension/` 没有扩展包时，页面会明确说「这份构建没有附带扩展包」而不是给一个死链）：
+
+```bash
+pnpm build:release && pnpm preview
+# 打开 http://localhost:4173/#/settings/account
+```
+
 ## 使用浏览器扩展
 
-1. 执行 `pnpm build:extension`。
-2. 打开 Chromium 内核浏览器的扩展管理页，开启“开发者模式”。
-3. 选择“加载已解压的扩展程序”，加载 `dist-extension/`。
-4. 登录洛谷并打开或刷新 `/record/*` 或 `/user/*` 页面。
-5. 在右下角 AI Coach 面板中输入 UID，点击“抓取提交”；抓取时可查看文字进度或点击“中止抓取”。
-6. 抓取完成后点击“导出 JSON”。
+**普通用户**：直接打开站点，进入「设置 › 账号与画像 › 洛谷」，点「下载扩展」，按折叠说明里的四步安装（解压到固定目录 → 开启开发者模式 → 加载已解压的扩展程序 → 打开洛谷记录页）。不需要 Node、不需要 clone 仓库。
+
+**开发者**：`pnpm build:extension` 后把 `dist-extension/` 作为「已解压的扩展程序」加载，改代码只需重新构建并在扩展管理页点「重新加载」。
+
+抓取流程：
+
+1. 登录洛谷并打开或刷新 `/record/*` 或 `/user/*` 页面。
+2. 在右下角 AI Coach 面板中输入 UID，点击“抓取提交”；抓取时可查看文字进度或点击“中止抓取”。
+3. 抓取完成后点击“导出 JSON”，回到站点的「设置 › 数据」导入。
 
 扩展只注入洛谷记录页和用户页，请求由 content script 在当前页面登录态下发出。当前版本没有 popup、background service worker 或远程数据上传功能。
+
+### 分发方式与限制
+
+| 方式 | 现状 | 说明 |
+| --- | --- | --- |
+| 站点下载 zip + 加载已解压 | 已支持 | 唯一无需审核即可用的方式；代价是首次安装步骤多，且更新要手动重下 |
+| Chrome 应用商店 | 未上架 | 需开发者账号（一次性 $5）与审核；审核通过后才是「一键安装 + 自动更新」 |
+| Edge 加载项 | 未上架 | 免费注册，审核通常比 Chrome 快；同一份 zip 可直接上传 |
+
+未上架前不要指望用户自己去构建：这正是把 zip 放进 `dist/extension/` 的原因。上架后站点上的下载按钮应改为商店链接，同时保留 zip 作为备用（商店审核下架时仍有安装途径）。
+
 
 导出的 JSON 包含来源、UID、导出时间和提交记录：
 
@@ -137,9 +170,12 @@ pnpm lint             # 运行 ESLint
 
 ## GitHub Pages
 
-静态站点使用相对资源路径（`base: './'`），可部署到用户站点或项目站点子路径。执行 `pnpm build` 后，将 `dist/` 发布到 GitHub Pages 即可；可以通过 GitHub Actions 或 Pages 的 branch 发布方式完成部署。
+静态站点使用相对资源路径（`base: './'`），可部署到用户站点或项目站点子路径。路由是 hash 形式（`#/settings/account`），不需要 404 回退配置。日常发布由 `.github/workflows/deploy.yml` 完成：push 到 `main`、每天定时重建目录数据、或手动触发，都会重新构建并部署 `dist/`。
 
-浏览器扩展不属于静态站点产物，不应将 `dist-extension/` 作为 GitHub Pages 网站发布。
+工作流在构建前会跑 `pnpm lint` 与 `pnpm test`，构建走 `pnpm build:release`，因此线上 `dist/extension/` 与站点是同一份产物里的东西。
+
+需要区分两件事：`dist-extension/`（扩展的可加载目录）**不应**直接发布；`dist/extension/ai-coach-extension.zip`（打包后的分发包）**是**要发布的，否则用户没有安装入口。
+
 
 ## 本地数据与测试样本
 
@@ -322,13 +358,14 @@ Web 站点中的 Dexie 数据库属于当前网站源；它与洛谷页面中的
 
 ## 当前边界
 
-- 目前仅实现洛谷提交列表抓取，不包含题目详情或源代码抓取。代码风格分析所需的源码只能走扩展 + 登录态逐平台实现（洛谷 `GET /record/{id}` 带 `x-lentille-request: content-only` 可取 `sourceCode`；Codeforces 的 `user.status&includeSources` 仅对本人账号生效且需 apiKey/apiSig 签名；AtCoder 与牛客的提交详情页需登录），尚未实现，详见 TODO。已实现的只有元数据层（见「代码习惯（元数据层）」）。
+- 扩展目前只抓提交列表，不含题目详情或源代码。代码风格分析所需的源码只能走扩展 + 登录态逐平台实现（洛谷 `GET /record/{id}` 带 `x-lentille-request: content-only` 可取 `sourceCode`；Codeforces 的 `user.status&includeSources` 仅对本人账号生效且需 apiKey/apiSig 签名；AtCoder 与牛客的提交详情页需登录），尚未实现，详见 TODO。已实现的只有元数据层（见「代码习惯（元数据层）」）。
 - 注入预算是**粗估**：`chars / 4` 不是分词，中文与 JSON 的实际 token 数会偏高，靠 `BUDGET_GUARD_RATIO` 的 10% 余量吸收。裁剪到边界时可能比真实上限略松或略紧，但不会再出现「几千条提交直接顶爆小窗口模型」。
 - 提交记录按预算裁剪后，模型只能引用**注入过**的题目：更早的题虽然本机有，但不在候选集里，引用会被剔除。这是刻意的——模型没见过的题号给不出理由。
 - AI 分析已接入七家 OpenAI 兼容服务商，其中智谱的对话接口不可浏览器直连（见下）。
 - 咨询模式目前是**非流式**的：结构化输出与流式体验存在张力，`reply` 已固定为 JSON 第一个键，将来可只对 `reply` 做增量解析。升级触发条件是单次咨询等待明显超过 15–20 秒。
 - 体检的「该做体检了」只在打开页面时判定一次，不会随时间自动变化——静态网页没有后台，页面不刷新就不会重新提示。
-- GitHub Pages 部署流程尚未实现。
+- 浏览器扩展的思考档位适配表（`src/web/reasoning-wire.ts`）尚未用真实 API Key 验证字段名：未选择档位时**不发任何字段**，因此默认路径不受影响；接入新服务商也未补适配表，UI 直接隐藏该控件而不是给一个不生效的下拉。
+- 扩展未上架应用商店，只能「下载 zip + 加载已解压」安装，且不会自动更新（见「分发方式与限制」）。
 - 洛谷接口没有稳定的公开 SLA，接口字段或访问策略变化可能需要同步更新解析层。
 - 页面与本机数据都在浏览器同源下：站点部署在 `username.github.io/项目名` 时，该账号下**所有** Pages 项目共享同一 `localStorage` / `IndexedDB`。要隔离需绑定自定义域名。
 

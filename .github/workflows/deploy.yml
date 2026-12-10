@@ -45,13 +45,29 @@ jobs:
       - name: Sync model catalog
         run: pnpm run sync:catalog
 
-      - name: Build
-        run: pnpm build
+      # 部署前先跑 lint 与测试：这个工作流等同于发布，坏代码不该靠人工记得才拦得住
+      - name: Lint
+        run: pnpm lint
+
+      - name: Test
+        run: pnpm test
+
+      # 站点与扩展一起构建：dist/extension/ 里的 zip 就是「账号绑定 › 洛谷」的下载链接
+      - name: Build site and extension package
+        run: pnpm run build:release
 
       - name: Upload Pages artifact
         uses: actions/upload-pages-artifact@v3
         with:
           path: dist
+
+      # 同一份 zip 也就是应用商店要上传的文件，单独留一份产物省得本地重打包
+      - name: Upload extension package
+        uses: actions/upload-artifact@v4
+        with:
+          name: ai-coach-extension
+          path: dist/extension/ai-coach-extension.zip
+          if-no-files-found: error
 
   deploy:
     name: Deploy

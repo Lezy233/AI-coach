@@ -20,7 +20,7 @@ const PLATFORM_CAPABILITIES: readonly {
 }[] = [
   { platform: 'Codeforces', sync: '可一键同步', note: '官方公开接口，填 handle 即可，含 Gym 提交' },
   { platform: 'AtCoder', sync: '可一键同步', note: '经第三方 kenkoooo 获取，提交记录有数分钟延迟' },
-  { platform: '洛谷', sync: '需扩展导入', note: '接口依赖登录态，须由浏览器扩展抓取后导出 JSON 导入' },
+  { platform: '洛谷', sync: '需扩展导入', note: '接口依赖登录态，须由浏览器扩展抓取后导出 JSON 导入（扩展在同一行的「下载扩展」里获取）' },
   { platform: 'QOJ / 牛客', sync: '需扩展导入', note: '页面无跨域头，同样由扩展在站内抓取后导入' },
 ]
 
@@ -126,7 +126,7 @@ export function OnboardingPanel({ onDataChanged, showGuide = true }: OnboardingP
               到「设置 › 账号与画像」写下水平定位与目标，并绑定平台账号。
             </li>
             <li>
-              让提交记录进来：Codeforces / AtCoder 绑定后可一键同步，其余平台用浏览器扩展导出后到「设置 › 数据」导入。
+              让提交记录进来：Codeforces / AtCoder 绑定后可一键同步；洛谷、QOJ 与牛客用浏览器扩展导出后到「设置 › 数据」导入，扩展在「设置 › 账号与画像 › 洛谷」里下载。
             </li>
             <li>
               到「体检」生成分析，或到「咨询」直接提问。

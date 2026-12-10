@@ -33,3 +33,8 @@
 - [ ] AtCoder / QOJ 的比赛判定（当前为盲区）
 	- [ ] AtCoder：拉 `contests.json`（约 1MB）用 `start_epoch_second + duration_second` 做时间窗启发式；需评估赛后补交与 VP 的误判率
 	- [ ] 牛客：`practice-coding` 主通道不带比赛 id，需 `problemId → contestId` 关联或逐场 `status-list&searchUserName`；团队赛提交本就不在个人档案内
+- [x] 浏览器扩展分发（`scripts/pack-extension.mjs` → `dist/extension/ai-coach-extension.zip` + `extension-package.json`；站点「设置 › 账号与画像 › 洛谷」直接下载，CI 随站点发布同一份产物）
+	- [ ] 上架 Chrome 应用商店（开发者账号一次性 $5 + 审核）与 Edge 加载项（免费，审核通常更快）：同一份 zip 可直接上传，不必改构建；上架后把下载按钮改成商店链接，zip 留作审核下架时的备用通道
+	- [ ] 版本号统一：`package.json` 仍是 `0.0.0`，扩展版本在 `extension/manifest.json`（当前 `0.2.0`）——上架前应决定站点版本与扩展版本是否对齐，否则用户无法判断「网页比扩展新」到底新在哪
+	- [ ] 上架材料：隐私说明（扩展只读取本人已登录页面的提交列表、不上传数据）与商店截图（洛谷记录页右下角面板）
+
