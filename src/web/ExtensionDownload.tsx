@@ -4,6 +4,7 @@ import {
   PACKAGE_INFO_FILE,
   parseExtensionPackageInfo,
   extensionPackageUrl,
+  resolveDownloadTargets,
   type ExtensionPackageInfo,
 } from './extension-package'
 import { Note } from './Note'
@@ -14,6 +15,9 @@ import { Note } from './Note'
  * 洛谷与 QOJ / 牛客没有可跨域调用的提交接口，只能由扩展在登录态下抓取，
  * 所以这个按钮不是「可选增强」，而是这条数据链路的起点——没有它，
  * 用户唯一的选择就是自己 clone 仓库再 `pnpm build:extension`。
+ *
+ * 主链接指向 GitHub Releases 里对应版本的压缩包（项目 Releases 页也能直接找到），
+ * 同源镜像留作备选：Release 未生成或被删时，用户仍然装得上。
  *
  * 元数据在挂载时按需拉取：拿不到就说明这份构建没打包扩展（本地 dev），
  * 此时只展示安装步骤、不展示一个必然 404 的链接。
@@ -62,16 +66,23 @@ export function ExtensionDownload() {
     }
   }, [])
 
+  const info = state.status === 'ready' ? state.info : null
+  const targets = info === null ? null : resolveDownloadTargets(info, document.baseURI)
+
   return (
     <div className="extension-download">
-      {state.status === 'ready' && (
-        <a
-          className="settings-secondary extension-download-link"
-          href={extensionPackageUrl(state.info.zip, document.baseURI)}
-          download={state.info.zip}
-        >
-          下载扩展 v{state.info.version}（zip，{formatPackageSize(state.info.bytes)}）
-        </a>
+      {info !== null && targets !== null && (
+        <>
+          <a className="settings-secondary extension-download-link" href={targets.primary} download={info.zip}>
+            下载扩展 v{info.version}（zip，{formatPackageSize(info.bytes)}）
+          </a>
+
+          {targets.mirror !== null && (
+            <a className="extension-mirror" href={targets.mirror} download={info.zip}>
+              本站镜像下载（GitHub 打不开时用）
+            </a>
+          )}
+        </>
       )}
 
       {state.status === 'unavailable' && (
@@ -95,8 +106,9 @@ export function ExtensionDownload() {
         </ol>
 
         <p>
-          这样装的是「未打包」扩展，不会自动更新：上面的版本号比你已装的新时，
-          重新下载覆盖同名目录，再到扩展管理页点一次「重新加载」即可。
+          每个版本都同时挂在项目的 Releases 页（标签 <code>ext-v{info?.version ?? 'x.y.z'}</code>），
+          主链接就是 Releases 里的那份压缩包。这样装的是「未打包」扩展，不会自动更新：
+          上面的版本号比你已装的新时，重新下载覆盖同名目录，再到扩展管理页点一次「重新加载」即可。
           扩展暂未上架应用商店，因此没有一键安装。
         </p>
       </Note>

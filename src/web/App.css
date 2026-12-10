@@ -1340,6 +1340,18 @@ a.analysis-problem:focus-visible {
   background: var(--accent-bg);
 }
 
+/* 镜像链接是主链接的兜底，不该与主链接抢注意力，但仍要一眼可见可点 */
+.extension-mirror {
+  color: var(--text);
+  font-size: 12px;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+}
+
+.extension-mirror:hover {
+  color: var(--accent);
+}
+
 .extension-download .note {
   width: 100%;
   box-sizing: border-box;

@@ -61,17 +61,56 @@ jobs:
         with:
           path: dist
 
-      # 同一份 zip 也就是应用商店要上传的文件，单独留一份产物省得本地重打包
+      # 站点里的下载按钮就指向这份 zip 在 Releases 里的副本，这里先把整包留一份
       - name: Upload extension package
         uses: actions/upload-artifact@v4
         with:
-          name: ai-coach-extension
-          path: dist/extension/ai-coach-extension.zip
+          name: extension-package
+          path: dist/extension
           if-no-files-found: error
 
+  release:
+    name: Release
+    needs: build
+    runs-on: ubuntu-latest
+    # 创建 Release 需要写权限；deploy 用的 OIDC 权限不受这个 job 影响
+    permissions:
+      contents: write
+    steps:
+      - name: Download extension package
+        uses: actions/download-artifact@v4
+        with:
+          name: extension-package
+          path: extension-package
+
+      # 标签用 ext-v<manifest version>：站点写 v0.2.0，链到的一定是 v0.2.0 的包。
+      # 定时任务只重建目录数据，跳过这一步——否则每天都会改写一次资产与正文。
+      - name: Publish extension release
+        if: github.event_name != 'schedule'
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          set -euo pipefail
+          VERSION=$(node -p "require('./extension-package/extension-package.json').version")
+          TAG="ext-v${VERSION}"
+          ASSET=extension-package/ai-coach-extension.zip
+
+          if gh release view "$TAG" > /dev/null 2>&1; then
+            gh release upload "$TAG" "$ASSET" --clobber
+            gh release edit "$TAG" --notes-file extension-package/release-notes.md
+          else
+            gh release create "$TAG" "$ASSET" \
+              --target "$GITHUB_SHA" \
+              --title "浏览器扩展 v${VERSION}" \
+              --notes-file extension-package/release-notes.md
+          fi
+
+  # 站点与 Release 一起才算发布完成：页面上的主下载链接指向 Release，
+  # 先发页面后发资产就会给用户一段 404 窗口。Release 挂了就整次失败、不发布。
   deploy:
     name: Deploy
-    needs: build
+    needs: [build, release]
     runs-on: ubuntu-latest
     environment:
       name: github-pages

@@ -79,11 +79,13 @@
 | 扩展分发包（zip） | `pnpm pack:extension` | `scripts/pack-extension.mjs` | `dist/extension/` |
 | 站点 + 扩展分发包 | `pnpm build:release` | 依次执行上面三条 | `dist/`（含 `dist/extension/`） |
 
-`dist/extension/` 里有三个文件，全部随站点发布：
+`dist/extension/` 里有四个文件，全部随站点发布：
 
-- `ai-coach-extension.zip`：稳定文件名，站点「设置 › 账号与画像 › 洛谷」的下载按钮直接链它；
-- `extension-package.json`：版本、体积、sha256、构建时间。页面据此显示「下载扩展 v0.2.0（zip，9 KB）」；未打包安装的扩展不会自动更新，版本号是用户判断要不要重下的唯一依据，因此以 `extension/manifest.json` 为唯一数据源；
+- `ai-coach-extension.zip`：稳定文件名，作为 **本站镜像**；主下载链接指向它在 GitHub Releases 里的同名副本；
+- `extension-package.json`：版本、体积、sha256、构建时间、Releases 标签与下载地址。页面据此显示「下载扩展 v0.2.0（zip，9 KB）」并决定主链接指向哪里；未打包安装的扩展不会自动更新，版本号是用户判断要不要重下的唯一依据，因此以 `extension/manifest.json` 为唯一数据源；
+- `release-notes.md`：Releases 页正文，CI 直接把它交给 `gh release create --notes-file`，站点与 Releases 的安装步骤是同一份文字；
 - `index.html`：直接分享目录链接时的落地页（安装四步 + 下载按钮）。
+
 
 
 ## 本地开发
@@ -119,7 +121,7 @@ pnpm build:release && pnpm preview
 
 ## 使用浏览器扩展
 
-**普通用户**：直接打开站点，进入「设置 › 账号与画像 › 洛谷」，点「下载扩展」，按折叠说明里的四步安装（解压到固定目录 → 开启开发者模式 → 加载已解压的扩展程序 → 打开洛谷记录页）。不需要 Node、不需要 clone 仓库。
+**普通用户**：直接打开站点，进入「设置 › 账号与画像 › 洛谷」，点「下载扩展」，按折叠说明里的四步安装（解压到固定目录 → 开启开发者模式 → 加载已解压的扩展程序 → 打开洛谷记录页）。不需要 Node、不需要 clone 仓库，也不需要 GitHub 账号。
 
 **开发者**：`pnpm build:extension` 后把 `dist-extension/` 作为「已解压的扩展程序」加载，改代码只需重新构建并在扩展管理页点「重新加载」。
 
@@ -135,11 +137,20 @@ pnpm build:release && pnpm preview
 
 | 方式 | 现状 | 说明 |
 | --- | --- | --- |
-| 站点下载 zip + 加载已解压 | 已支持 | 唯一无需审核即可用的方式；代价是首次安装步骤多，且更新要手动重下 |
-| Chrome 应用商店 | 未上架 | 需开发者账号（一次性 $5）与审核；审核通过后才是「一键安装 + 自动更新」 |
-| Edge 加载项 | 未上架 | 免费注册，审核通常比 Chrome 快；同一份 zip 可直接上传 |
+| GitHub Releases 压缩包 | 已支持 | 每次发布自动生成 `ext-v<版本>` 标签的 Release，附 `ai-coach-extension.zip`；站点主下载按钮直接链它 |
+| 本站镜像 zip | 已支持 | `dist/extension/ai-coach-extension.zip`，主链接失效（Release 未生成/被删/仓库改名）时的备用通道 |
+| Chrome 应用商店 | 暂不上架 | 需开发者账号（一次性 $5）与审核；门槛留到后续再做，届时才是「一键安装 + 自动更新」 |
+| Edge 加载项 | 暂不上架 | 免费注册、审核通常更快；同一份 zip 可直接上传，后续可与 Chrome 一起补 |
 
-未上架前不要指望用户自己去构建：这正是把 zip 放进 `dist/extension/` 的原因。上架后站点上的下载按钮应改为商店链接，同时保留 zip 作为备用（商店审核下架时仍有安装途径）。
+安装方式本身仍是「下载 + 加载已解压」：这是不上架商店的必然代价，站点与 Releases 两处都把四步写清楚了。上架后站点主按钮应改为商店链接，Releases 与镜像继续保留（商店审核下架时仍有安装途径）。
+
+### Releases 标签规则
+
+- 标签形如 `ext-v0.2.0`，**取 `extension/manifest.json` 的 `version`**，不是 `package.json`。
+- 站点主链接是 `releases/download/ext-v<版本>/ai-coach-extension.zip`，不是 `releases/latest/download/...`。用固定版本号是为了让页面上的「v0.2.0」与点下去拿到的包严格对应；`latest` 会随下一次发布漂移。
+- 同一个版本重复发布时复用该标签，用 `gh release upload --clobber` 覆盖资产并刷新正文；因此**改了扩展就必须改 `version`**，否则新包会挂在旧标签下。
+- 工作流的定时任务（每天重建模型目录）不会触碰 Releases，避免资产与正文天天被改写。
+- 标签由工作流创建，不要手动建同名 tag：`gh release create` 遇到已存在但无 Release 的 tag 会直接失败。
 
 
 导出的 JSON 包含来源、UID、导出时间和提交记录：
@@ -172,7 +183,9 @@ pnpm build:release && pnpm preview
 
 静态站点使用相对资源路径（`base: './'`），可部署到用户站点或项目站点子路径。路由是 hash 形式（`#/settings/account`），不需要 404 回退配置。日常发布由 `.github/workflows/deploy.yml` 完成：push 到 `main`、每天定时重建目录数据、或手动触发，都会重新构建并部署 `dist/`。
 
-工作流在构建前会跑 `pnpm lint` 与 `pnpm test`，构建走 `pnpm build:release`，因此线上 `dist/extension/` 与站点是同一份产物里的东西。
+工作流在构建前会跑 `pnpm lint` 与 `pnpm test`，构建走 `pnpm build:release`，然后由 `release` job 创建更新 Releases 上的扩展包，最后由 `deploy` job 发布 `dist/`。`deploy` 依赖 `release`：页面主下载链接指向 Releases，先发页面后发资产会给用户一段 404 窗口，因此 Release 失败就整次不发布。
+
+`release` job 需要 `contents: write`（已在 job 级声明）。若组织策略把 GITHUB_TOKEN 上限压成只读，那一步会以 `Resource not accessible by integration` 失败——此时应放宽 Actions 的 Workflow permissions，而不是把页面和 Release 之间的顺序依赖去掉。
 
 需要区分两件事：`dist-extension/`（扩展的可加载目录）**不应**直接发布；`dist/extension/ai-coach-extension.zip`（打包后的分发包）**是**要发布的，否则用户没有安装入口。
 
@@ -365,7 +378,7 @@ Web 站点中的 Dexie 数据库属于当前网站源；它与洛谷页面中的
 - 咨询模式目前是**非流式**的：结构化输出与流式体验存在张力，`reply` 已固定为 JSON 第一个键，将来可只对 `reply` 做增量解析。升级触发条件是单次咨询等待明显超过 15–20 秒。
 - 体检的「该做体检了」只在打开页面时判定一次，不会随时间自动变化——静态网页没有后台，页面不刷新就不会重新提示。
 - 浏览器扩展的思考档位适配表（`src/web/reasoning-wire.ts`）尚未用真实 API Key 验证字段名：未选择档位时**不发任何字段**，因此默认路径不受影响；接入新服务商也未补适配表，UI 直接隐藏该控件而不是给一个不生效的下拉。
-- 扩展未上架应用商店，只能「下载 zip + 加载已解压」安装，且不会自动更新（见「分发方式与限制」）。
+- 扩展暂不上架应用商店（门槛留到后续），只能「下载 zip + 加载已解压」安装，且不会自动更新（见「分发方式与限制」「Releases 标签规则」）。
 - 洛谷接口没有稳定的公开 SLA，接口字段或访问策略变化可能需要同步更新解析层。
 - 页面与本机数据都在浏览器同源下：站点部署在 `username.github.io/项目名` 时，该账号下**所有** Pages 项目共享同一 `localStorage` / `IndexedDB`。要隔离需绑定自定义域名。
 
