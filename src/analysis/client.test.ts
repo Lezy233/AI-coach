@@ -1,7 +1,9 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import {
 	DEFAULT_DEEPSEEK_BASE_URL,
+	readUsage,
 	requestChatCompletion,
+	requestChatCompletionResult,
 	type ChatMessage,
 } from './client';
 
@@ -183,6 +185,94 @@ describe('requestChatCompletion', () => {
 			apiKey: '   ',
 			model: 'deepseek-chat',
 		})).rejects.toThrow('API Key 不能为空');
+	});
+});
+
+describe('readUsage', () => {
+	it('读出三项用量', () => {
+		expect(readUsage({
+			usage: { prompt_tokens: 2_431, completion_tokens: 780, total_tokens: 3_211 },
+		})).toStrictEqual({
+			promptTokens: 2_431,
+			completionTokens: 780,
+			totalTokens: 3_211,
+		});
+	});
+
+	it('没有 usage 时返回 undefined 而不是抛错', () => {
+		// 不是所有 OpenAI 兼容服务商都会返回 usage
+		expect(readUsage({ choices: [] })).toBeUndefined();
+		expect(readUsage({ usage: null })).toBeUndefined();
+		expect(readUsage({ usage: [] })).toBeUndefined();
+		expect(readUsage(null)).toBeUndefined();
+		expect(readUsage('usage')).toBeUndefined();
+	});
+
+	it('字段类型不对或为负时当缺失，不影响其余字段', () => {
+		expect(readUsage({
+			usage: { prompt_tokens: '2431', completion_tokens: 780, total_tokens: -1 },
+		})).toStrictEqual({ completionTokens: 780 });
+	});
+
+	it('三项全不可用时返回 undefined', () => {
+		expect(readUsage({ usage: { prompt_tokens: null, completion_tokens: {}, total_tokens: 'x' } }))
+			.toBeUndefined();
+	});
+});
+
+describe('requestChatCompletionResult', () => {
+	it('正文与用量一起返回', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			mockJsonResponse({
+				choices: [
+					{
+						message: { role: 'assistant', content: '{"summary":"ok"}' },
+						finish_reason: 'stop',
+					},
+				],
+				usage: { prompt_tokens: 1_200, completion_tokens: 300, total_tokens: 1_500 },
+			}),
+		);
+
+		await expect(requestChatCompletionResult(messages, {
+			apiKey: 'sk-test',
+			model: 'deepseek-chat',
+		})).resolves.toStrictEqual({
+			content: '{"summary":"ok"}',
+			usage: { promptTokens: 1_200, completionTokens: 300, totalTokens: 1_500 },
+		});
+	});
+
+	it('服务商不返回 usage 时结果里没有这个键', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			mockChatResponse('{"summary":"ok"}'),
+		);
+
+		const result = await requestChatCompletionResult(messages, {
+			apiKey: 'sk-test',
+			model: 'deepseek-chat',
+		});
+
+		expect(result).toStrictEqual({ content: '{"summary":"ok"}' });
+	});
+
+	it('只取正文的旧入口行为不变', async () => {
+		vi.spyOn(globalThis, 'fetch').mockResolvedValue(
+			mockJsonResponse({
+				choices: [
+					{
+						message: { role: 'assistant', content: '{"summary":"ok"}' },
+						finish_reason: 'stop',
+					},
+				],
+				usage: { prompt_tokens: 10, completion_tokens: 2, total_tokens: 12 },
+			}),
+		);
+
+		await expect(requestChatCompletion(messages, {
+			apiKey: 'sk-test',
+			model: 'deepseek-chat',
+		})).resolves.toBe('{"summary":"ok"}');
 	});
 });
 

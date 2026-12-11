@@ -1,4 +1,4 @@
-import type { ChatMessage } from './client';
+import type { ChatMessage, TokenUsage } from './client';
 
 /**
  * 注入预算：把「这次能发多少 token」拆成**固定成本**与**可变成本**。
@@ -150,6 +150,54 @@ export function buildBudgetReport({
 
 function formatTokens(value: number): string {
 	return Math.round(value).toLocaleString('en-US');
+}
+
+/**
+ * 把「服务商回报的真实用量」与「同一份输入的粗估值」并排成一行文本。
+ *
+ * 存在的理由只有一个：让 `estimateTokens` 的偏差可见。`chars / 4` 对中文是系统性
+ * 低估，但低估多少只有拿真实 `usage.prompt_tokens` 对照才知道——因此这里既不修
+ * 估算公式，也不调整 `BUDGET_GUARD_RATIO`，只把两个数字放在一起给人看。
+ *
+ * 缺哪一项就少显示哪一项：没有 `usage` 时调用方压根不该调用它，没有估算值时
+ * 只显示实际值。
+ */
+export function formatTokenUsage({
+	usage,
+	estimatedInputTokens,
+}: {
+	usage: TokenUsage;
+	estimatedInputTokens?: number;
+}): string {
+	const actual: string[] = [];
+
+	if (usage.promptTokens !== undefined) {
+		actual.push(`prompt ${formatTokens(usage.promptTokens)}`);
+	}
+
+	if (usage.completionTokens !== undefined) {
+		actual.push(`completion ${formatTokens(usage.completionTokens)}`);
+	}
+
+	if (usage.totalTokens !== undefined) {
+		actual.push(`total ${formatTokens(usage.totalTokens)}`);
+	}
+
+	const head = `实际 ${actual.join(' · ')}`;
+
+	if (estimatedInputTokens === undefined || usage.promptTokens === undefined) {
+		return head;
+	}
+
+	const estimate = `估算 prompt ${formatTokens(estimatedInputTokens)}`;
+
+	if (estimatedInputTokens <= 0) {
+		return `${head}（${estimate}）`;
+	}
+
+	const ratio = (usage.promptTokens / estimatedInputTokens).toFixed(1);
+
+	return `${head}（${estimate}，实际约为估算的 ${ratio} 倍）`;
 }
 
 /**

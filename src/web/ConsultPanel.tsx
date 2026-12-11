@@ -1,7 +1,7 @@
 import { useId, useMemo, useRef, useState } from 'react'
 import { useLiveQuery } from 'dexie-react-hooks'
-import { requestChatCompletion } from '../analysis/client'
-import { formatOverBudgetMessage } from '../analysis/budget'
+import { requestChatCompletionResult } from '../analysis/client'
+import { formatOverBudgetMessage, formatTokenUsage } from '../analysis/budget'
 import { parseConsultResultJson } from '../analysis/consult-parse'
 import { buildConsultMessages } from '../analysis/consult-prompt'
 import { buildAdviceLedger } from '../domain/advice-ledger'
@@ -146,6 +146,15 @@ function TurnView({ entry }: { entry: ConsultLogEntry }) {
       <p className="consult-turn-meta">
         {`${formatDateTime(entry.createdAt)} · ${entry.inputSummary}`}
       </p>
+
+      {entry.usage !== undefined && (
+        <p className="consult-turn-usage">
+          {`本次 token：${formatTokenUsage({
+            usage: entry.usage,
+            estimatedInputTokens: entry.estimatedInputTokens,
+          })}`}
+        </p>
+      )}
     </article>
   )
 }
@@ -254,7 +263,7 @@ export function ConsultPanel() {
         return
       }
 
-      const content = await requestChatCompletion(assembly.messages, {
+      const { content, usage } = await requestChatCompletionResult(assembly.messages, {
         apiKey,
         model,
         baseUrl: resolveBaseUrl(settings),
@@ -278,6 +287,10 @@ export function ConsultPanel() {
         result,
         rejected,
         inputSummary: assembly.inputSummary,
+        // 实测用量与同一份输入的粗估一起存档，只为把「估算 vs 实际」并排给用户看
+        usage,
+        estimatedInputTokens: assembly.budget.estimatedTokens,
+        model,
       })
 
       setSessionId(targetSessionId)

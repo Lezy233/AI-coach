@@ -2,6 +2,7 @@
 import { describe, expect, it } from 'vitest'
 import { renderToStaticMarkup } from 'react-dom/server'
 import App from './App'
+import { AnalysisPanel } from './AnalysisPanel'
 import { ConsultPanel } from './ConsultPanel'
 import { KnowledgePanel } from './KnowledgePanel'
 import { OnboardingPanel } from './OnboardingPanel'
@@ -116,6 +117,21 @@ describe('AI 咨询面板', () => {
     expect(html).toContain('线段树的基本原理学完了')
     expect(html).toContain('<textarea')
     expect(html).toContain('提问')
+  })
+})
+
+describe('AI 分析面板', () => {
+  it('首屏渲染引用幻觉率区与口径说明，读库期间停在加载态', () => {
+    // 引用质量要读 analysisLog / consultLog，SSR 读不到 IndexedDB，必须显示加载态而不是空白或报错
+    const html = renderToStaticMarkup(
+      <SettingsProvider>
+        <AnalysisPanel />
+      </SettingsProvider>,
+    )
+
+    expect(html).toContain('引用幻觉率')
+    expect(html).toContain('被白名单拦下的引用占比')
+    expect(html).toContain('正在读取分析记录')
   })
 })
 

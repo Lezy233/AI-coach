@@ -24,6 +24,26 @@ export type AnalysisClientOptions = {
 	jsonMode?: boolean;
 };
 
+/**
+ * 服务商在响应里回报的真实 token 用量。
+ *
+ * 三个字段都可缺省：不是所有 OpenAI 兼容服务商都返回 `usage`，返回了也可能只给其中
+ * 一部分。**缺字段一律当 `undefined`，不抛错**——用量是事后度量，拿不到不影响一次
+ * 分析的正确性，为它丢掉一整次已经付费的回答不划算。
+ */
+export type TokenUsage = {
+	promptTokens?: number;
+	completionTokens?: number;
+	totalTokens?: number;
+};
+
+/** 一次调用的完整结果：assistant 正文 + 可选的真实用量 */
+export type ChatCompletionResult = {
+	content: string;
+	/** 服务商没返回 `usage`、或字段类型不对时为 `undefined` */
+	usage?: TokenUsage;
+};
+
 export const DEFAULT_DEEPSEEK_BASE_URL = 'https://api.deepseek.com';
 
 const CHAT_COMPLETIONS_PATH = 'chat/completions';
@@ -87,16 +107,66 @@ function readAssistantContent(body: unknown): string {
 	return content;
 }
 
+/** 用量字段必须是有限的非负数；字符串（有些网关会写成 `"12"`）一律当缺失 */
+function readTokenCount(value: unknown): number | undefined {
+	if (typeof value !== 'number' || !Number.isFinite(value) || value < 0) {
+		return undefined;
+	}
+
+	return value;
+}
+
 /**
- * 调用 OpenAI 兼容的 Chat Completions 接口，返回 assistant 的原始文本。
+ * 从响应体里读 `usage`。
+ *
+ * 只在至少读到一项有效计数时返回对象；`usage` 缺失 / 不是对象 / 三项全不可用时返回
+ * `undefined`。绝不抛错：这条路径只为度量服务，不能让它影响一次成功的调用。
+ */
+export function readUsage(body: unknown): TokenUsage | undefined {
+	if (!isObject(body) || !isObject(body.usage)) {
+		return undefined;
+	}
+
+	const raw = body.usage;
+	const promptTokens = readTokenCount(raw.prompt_tokens);
+	const completionTokens = readTokenCount(raw.completion_tokens);
+	const totalTokens = readTokenCount(raw.total_tokens);
+
+	if (
+		promptTokens === undefined &&
+		completionTokens === undefined &&
+		totalTokens === undefined
+	) {
+		return undefined;
+	}
+
+	const usage: TokenUsage = {};
+
+	if (promptTokens !== undefined) {
+		usage.promptTokens = promptTokens;
+	}
+
+	if (completionTokens !== undefined) {
+		usage.completionTokens = completionTokens;
+	}
+
+	if (totalTokens !== undefined) {
+		usage.totalTokens = totalTokens;
+	}
+
+	return usage;
+}
+
+/**
+ * 调用 OpenAI 兼容的 Chat Completions 接口，返回 assistant 正文与服务商回报的用量。
  *
  * 体检与咨询两种模式共用这一条通道，区别只在传入的 messages 与结果解析
  * （`parse.ts` / `consult-parse.ts`）。
  */
-export async function requestChatCompletion(
+export async function requestChatCompletionResult(
 	messages: ChatMessage[],
 	options: AnalysisClientOptions,
-): Promise<string> {
+): Promise<ChatCompletionResult> {
 	if (messages.length === 0) {
 		throw new Error('分析消息不能为空');
 	}
@@ -186,5 +256,23 @@ export async function requestChatCompletion(
 		throw new Error('模型接口返回的不是 JSON');
 	}
 
-	return readAssistantContent(body);
+	const content = readAssistantContent(body);
+	const usage = readUsage(body);
+
+	return usage === undefined ? { content } : { content, usage };
+}
+
+/**
+ * 只取正文的旧入口：行为与加入用量解析之前完全一致。
+ *
+ * 需要真实用量的调用方用 `requestChatCompletionResult`；保留这层包装是为了让
+ * 「不关心用量」的调用方与既有测试不必改动。
+ */
+export async function requestChatCompletion(
+	messages: ChatMessage[],
+	options: AnalysisClientOptions,
+): Promise<string> {
+	const { content } = await requestChatCompletionResult(messages, options);
+
+	return content;
 }
