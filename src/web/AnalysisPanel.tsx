@@ -4,8 +4,8 @@ import type { AnalysisProblemRef, AnalysisResult } from '../domain/analysis'
 import { buildAdviceLedger, type AdviceLedgerEntry } from '../domain/advice-ledger'
 import type { SubmissionStats } from '../domain/stats'
 import { computeStats } from '../domain/stats'
-import { requestChatCompletion } from '../analysis/client'
-import { formatOverBudgetMessage } from '../analysis/budget'
+import { requestChatCompletionResult } from '../analysis/client'
+import { formatOverBudgetMessage, formatTokenUsage } from '../analysis/budget'
 import { parseAnalysisResultJson } from '../analysis/parse'
 import { buildAnalysisMessages } from '../analysis/prompt'
 import { knowledgeBase } from '../kb'
@@ -18,6 +18,14 @@ import {
   getProblemUrl,
   summarizeAnalysisInput,
 } from './analysis-log'
+import {
+  analysisCitationSample,
+  citationModelLabel,
+  consultCitationSample,
+  formatCitationRate,
+  summarizeCitationQuality,
+} from '../domain/citation-quality'
+import { Note } from './Note'
 import { computeAnalysisFingerprint } from './analysis-fingerprint'
 import {
   evaluateAnalysisDue,
@@ -151,6 +159,7 @@ function ResultView({ result }: { result: AnalysisResult }) {
 export function AnalysisPanel() {
   const { settings, ready } = useSettings()
   const titleId = useId()
+  const citationTitleId = useId()
   const [status, setStatus] = useState<AnalysisStatus>('idle')
   const [message, setMessage] = useState('')
   const [dismissal, setDismissal] = useState(readAnalysisDueDismissal)
@@ -167,6 +176,25 @@ export function AnalysisPanel() {
 
     return { submissionCount, logCount, latest: latest ?? null }
   }, [])
+
+  // 引用质量要同时覆盖体检与咨询：两处都把被白名单剔除的引用落了库，
+  // 单看一个面板会漏掉另一半样本
+  const citationSamples = useLiveQuery(async () => {
+    const [analysisLogs, consultLogs] = await Promise.all([
+      db.analysisLog.toArray(),
+      db.consultLog.toArray(),
+    ])
+
+    return [
+      ...analysisLogs.map((entry) => analysisCitationSample(entry)),
+      ...consultLogs.map((entry) => consultCitationSample(entry)),
+    ]
+  }, [])
+
+  const citationQuality = useMemo(
+    () => (citationSamples === undefined ? null : summarizeCitationQuality(citationSamples)),
+    [citationSamples],
+  )
 
   const configured = settings.apiKey.trim() !== ''
   const hasApiKey = !ready || configured
@@ -290,7 +318,7 @@ export function AnalysisPanel() {
         return
       }
 
-      const content = await requestChatCompletion(assembly.messages, {
+      const { content, usage } = await requestChatCompletionResult(assembly.messages, {
         apiKey,
         model,
         baseUrl: resolveBaseUrl(settings),
@@ -313,6 +341,10 @@ export function AnalysisPanel() {
         inputHash,
         submissionCount: submissions.length,
         rejected,
+        // 实测用量与同一份输入的粗估一起存档，只为把「估算 vs 实际」并排给用户看
+        usage,
+        estimatedInputTokens: assembly.budget.estimatedTokens,
+        model,
       })
 
       setStatus('success')
@@ -407,6 +439,14 @@ export function AnalysisPanel() {
           <p className="analysis-log-meta">
             {`${formatLogDate(latestLog.createdAt)} · ${latestLog.inputSummary} · 历史共 ${logCount} 条`}
           </p>
+          {latestLog.usage !== undefined && (
+            <p className="analysis-usage">
+              {`本次 token：${formatTokenUsage({
+                usage: latestLog.usage,
+                estimatedInputTokens: latestLog.estimatedInputTokens,
+              })}`}
+            </p>
+          )}
           {latestLog.rejected !== undefined && latestLog.rejected.length > 0 && (
             <p className="analysis-rejected" role="note">
               {`本次有 ${latestLog.rejected.length} 个引用题目不在候选范围内，已剔除：${latestLog.rejected.map((item) => item.key).join('、')}`}
@@ -415,6 +455,40 @@ export function AnalysisPanel() {
           <ResultView result={latestLog.result} />
         </>
       )}
+
+      <section className="analysis-citation" aria-labelledby={citationTitleId}>
+        <h3 id={citationTitleId}>引用幻觉率</h3>
+
+        <Note summary="这个数字是什么，不是什么">
+          {'被白名单拦下的引用占比：分母是模型给出的全部引用（体检里的推荐题目，咨询里还包括引用的知识库条目），分子是题号不存在、或不在本次候选范围内的那些。它只说明「引用是否真实存在」，不评价建议是否切题，也不代表回答的其余部分对。样本是本机已有的全部体检与咨询记录。'}
+        </Note>
+
+        {citationQuality === null ? (
+          <p className="analysis-empty">正在读取分析记录…</p>
+        ) : citationQuality.overall.total === 0 ? (
+          <p className="analysis-empty">
+            还没有可统计的引用：生成一次分析或提一次咨询后再看。
+          </p>
+        ) : (
+          <>
+            <p className="analysis-citation-total">
+              {`${formatCitationRate(citationQuality.overall)}（剔除 ${citationQuality.overall.rejected} / 总引用 ${citationQuality.overall.total}）`}
+            </p>
+            <ul className="analysis-citation-models">
+              {citationQuality.byModel.map((stat) => (
+                <li key={stat.model ?? 'unknown'}>
+                  <span className="analysis-citation-model">
+                    {citationModelLabel(stat.model)}
+                  </span>
+                  <span className="analysis-citation-stat">
+                    {`${formatCitationRate(stat)}（剔除 ${stat.rejected} / ${stat.total}）`}
+                  </span>
+                </li>
+              ))}
+            </ul>
+          </>
+        )}
+      </section>
     </section>
   )
 }

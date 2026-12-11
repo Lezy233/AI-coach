@@ -923,6 +923,62 @@ a.analysis-problem:focus-visible {
   overflow-wrap: anywhere;
 }
 
+/* 实测 token 与粗估值并排：只用来暴露估算偏差，不做判定 */
+.analysis-usage {
+  margin: 6px 0 0;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.6;
+  opacity: 0.85;
+  overflow-wrap: anywhere;
+}
+
+/* 引用幻觉率：整体一行 + 按模型分组的明细 */
+.analysis-citation {
+  margin-top: 20px;
+  padding-top: 12px;
+  border-top: 1px solid var(--border);
+}
+
+.analysis-citation h3 {
+  margin: 0 0 8px;
+  color: var(--text-h);
+  font-size: 16px;
+  font-weight: 600;
+}
+
+.analysis-citation-total {
+  margin: 10px 0 0;
+  color: var(--text-h);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.analysis-citation-models {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.analysis-citation-models > li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  align-items: baseline;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.analysis-citation-model {
+  color: var(--text-h);
+  font-weight: 600;
+  overflow-wrap: anywhere;
+}
+
 .analysis-basis {
   margin: 8px 0 0;
   color: var(--text);
@@ -2002,6 +2058,16 @@ a.consult-problem:focus-visible {
   color: var(--text);
   font-size: 12px;
   opacity: 0.85;
+}
+
+/* 与体检面板同口径：实测 token 与粗估值并排 */
+.consult-turn-usage {
+  margin: 4px 0 0;
+  color: var(--text);
+  font-size: 12px;
+  line-height: 1.6;
+  opacity: 0.85;
+  overflow-wrap: anywhere;
 }
 
 .consult-empty {

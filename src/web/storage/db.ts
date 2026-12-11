@@ -1,10 +1,19 @@
 import Dexie, { type Table } from 'dexie';
+import type { TokenUsage } from '../../analysis/client';
 import type { AnalysisRejection, AnalysisResult } from '../../domain/analysis';
 import type { ConsultRejection, ConsultResult } from '../../domain/consult';
 import type { AccountPlatform, PlatformAccount } from '../../platforms/account';
 import type { ProblemList } from '../../domain/problem-list';
 import type { UserProfile } from '../../domain/profile';
 import type { Submission, SubmissionKey } from '../../domain/submission';
+
+/*
+ * 关于本文件的版本升级判据：`this.version(n)` 只在**索引**（`stores()` 里声明的键路径）
+ * 变化时才必须写——Dexie 靠它重建索引。给记录新增**不参与索引的可选字段**不需要升版本，
+ * 旧记录读出来少几个字段即可（形状变化靠读路径兜住，见 `submission-store.ts` 的归一化）。
+ * 下面 `usage` / `estimatedInputTokens` / `model` 三个字段都属于这一类：不加 version、
+ * 不清表，老记录照常可读，界面只在字段存在时才展示对应信息。
+ */
 
 export type AnalysisLogEntry = {
 	id?: number;
@@ -22,6 +31,20 @@ export type AnalysisLogEntry = {
 	submissionCount?: number;
 	/** 被白名单剔除的编造题号，界面据此提示 */
 	rejected?: AnalysisRejection[];
+	/**
+	 * 服务商回报的真实 token 用量。
+	 *
+	 * 可选：服务商没返回 `usage` 时没有这一项（见 `analysis/client.ts` 的 `readUsage`），
+	 * 老记录与备份导入的记录同样没有。界面据此决定是否显示校准信息。
+	 */
+	usage?: TokenUsage;
+	/**
+	 * 生成这条结果时对**同一份请求输入**做的粗估（`estimateTokens`，与 `usage.promptTokens`
+	 * 同口径）。存档只是为了让界面把「估算 vs 实际」并排显示，不参与任何判定。
+	 */
+	estimatedInputTokens?: number;
+	/** 生成这条结果时使用的模型 id，用于按模型聚合引用质量；老记录没有，归入「未知模型」 */
+	model?: string;
 };
 
 /**
@@ -42,6 +65,12 @@ export type ConsultLogEntry = {
 	rejected: ConsultRejection[];
 	/** 本次注入规模摘要 */
 	inputSummary: string;
+	/** 服务商回报的真实 token 用量；未返回或老记录时缺省，界面据此决定是否展示 */
+	usage?: TokenUsage;
+	/** 本次请求输入的粗估（`estimateTokens` 口径），只为把估算与实际并排显示 */
+	estimatedInputTokens?: number;
+	/** 生成这条回答时使用的模型 id，用于按模型聚合引用质量；老记录归入「未知模型」 */
+	model?: string;
 };
 
 /** profile 是单例表：固定主键，避免同一个浏览器里出现多份画像 */

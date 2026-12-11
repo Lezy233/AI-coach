@@ -5,6 +5,7 @@ import {
 	buildBudgetReport,
 	estimateTokens,
 	formatOverBudgetMessage,
+	formatTokenUsage,
 	measureMessages,
 	pickWithinBudget,
 	resolveVariableBudget,
@@ -138,5 +139,47 @@ describe('formatOverBudgetMessage', () => {
 describe('分配比例', () => {
 	it('题单展开占比保持既有取值', () => {
 		expect(EXPANSION_BUDGET_RATIO).toBe(0.35);
+	});
+});
+
+describe('formatTokenUsage', () => {
+	it('把真实用量与同一份输入的粗估值并排', () => {
+		const text = formatTokenUsage({
+			usage: { promptTokens: 2_431, completionTokens: 780, totalTokens: 3_211 },
+			estimatedInputTokens: 1_085,
+		});
+
+		expect(text).toContain('prompt 2,431');
+		expect(text).toContain('completion 780');
+		expect(text).toContain('total 3,211');
+		expect(text).toContain('估算 prompt 1,085');
+		// 中文输入下实际远高于 chars/4 的估算，这里要能一眼看出倍数
+		expect(text).toContain('2.2 倍');
+	});
+
+	it('没有估算值时只显示实际用量', () => {
+		const text = formatTokenUsage({
+			usage: { promptTokens: 1_000, completionTokens: 20 },
+		});
+
+		expect(text).toBe('实际 prompt 1,000 · completion 20');
+	});
+
+	it('缺 prompt 用量时不算倍数（只有 completion 也算数）', () => {
+		const text = formatTokenUsage({
+			usage: { completionTokens: 20 },
+			estimatedInputTokens: 500,
+		});
+
+		expect(text).toBe('实际 completion 20');
+	});
+
+	it('估算值为 0 时不出现除零倍数', () => {
+		const text = formatTokenUsage({
+			usage: { promptTokens: 40 },
+			estimatedInputTokens: 0,
+		});
+
+		expect(text).toBe('实际 prompt 40（估算 prompt 0）');
 	});
 });

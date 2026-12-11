@@ -452,6 +452,10 @@ function SettingsForm() {
               {showKey ? '隐藏' : '显示'}
             </button>
           </div>
+          <p className="settings-hint">
+            Key 在本机加密存储，但这只是防肩窥：加密用的密钥就在公开的前端代码里，
+            能读到源码的人可以解开自己浏览器里的密文。
+          </p>
         </div>
 
         <div className="settings-field">
