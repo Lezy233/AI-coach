@@ -2,7 +2,7 @@
 
 ## Backlog
 > 按优先级划分
-- [x] 用户级数据导出（含导入恢复，见 README「用户级数据备份」）
+- [x] 用户级数据导出（含导入恢复，见 `docs/reference.md`「用户级数据备份」）
 - [x] 用户画像 + 跟课题单录入
 - [x] 双模式教练（体检 + 咨询）
 	- [x] 咨询产生的 `gaps` 汇总为知识库扩容清单（`src/domain/kb-gaps.ts`、`src/web/KbGapSection.tsx`，挂在知识库面板末尾，可导出 markdown）
@@ -20,7 +20,7 @@
 - [x] 比赛参与统计（`src/domain/contest.ts`：洛谷 `contest` + Codeforces `participantType`；AtCoder/QOJ/牛客标注为无法判定，不当作 0）
 - [x] 建议只提一次（`src/domain/advice-ledger.ts`：已给建议台账进 prompt 与指纹）
 - [x] 删除「重做旧题」类目（新题自然覆盖旧知识点，重做只消耗新鲜感）
-- [x] 添加响应导出字段: `language` `time` `memory` `sourceCodeLength`（落为 `Submission.metrics`，见 `src/domain/code-habit.ts` 与 README「代码习惯（元数据层）」）
+- [x] 添加响应导出字段: `language` `time` `memory` `sourceCodeLength`（落为 `Submission.metrics`，见 `src/domain/code-habit.ts` 与 `docs/reference.md`「代码习惯（元数据层）」）
 - [ ] 代码风格分析（先调研后实现，见下）
 	- [ ] 调研各平台「本人提交源码」的登录态契约：洛谷 `GET /record/{id}`（`x-lentille-request: content-only`，字段 `currentData.record.sourceCode`）；Codeforces `user.status&includeSources`（仅本人账号，需 apiKey/apiSig 签名，或登录态抓 `/data/submitSource`）；AtCoder `/contests/{c}/submissions/{id}`（需登录，且 `robots.txt` 禁止抓取）；牛客 `view-submission`（需登录）
 	- [ ] 决定抓取范围：建议「每平台最近 3 道**不同题目**，每题取**最后一次 AC**」，而不是「最近 3 次提交」——后者很可能全是同一道题的调试版本
